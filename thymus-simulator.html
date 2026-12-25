@@ -1,0 +1,738 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thymus tissue simulator</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0e14;color:#e6e8ee;font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+body{display:flex;flex-direction:column}header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid #232838;flex-wrap:wrap}
+h1{font-size:15px;margin:0;font-weight:600}.tab{background:none;border:1px solid #2c3346;color:#aab0c0;padding:5px 12px;border-radius:6px;cursor:pointer;font:inherit}
+.tab.on{background:#2a3350;color:#fff;border-color:#4a5a90}#day{margin-left:auto;color:#9aa0b4;font-variant-numeric:tabular-nums}
+main{flex:1;display:flex;min-height:0}#stage{flex:1;display:flex;min-width:0}#wrap{flex:1;position:relative;min-width:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+#tools{position:absolute;left:10px;top:10px;gap:10px;flex-wrap:wrap;background:rgba(14,17,26,.85);border:1px solid #232838;border-radius:8px;padding:6px 10px;align-items:center;max-width:calc(100% - 20px)}
+#zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}button.b{background:#1b2030;border:1px solid #2c3346;color:#e6e8ee;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}button.b:hover{background:#26304a}
+aside{width:340px;border-left:1px solid #232838;overflow-y:auto;padding:12px 14px;flex:none}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a90a8;margin:16px 0 6px}h2:first-child{margin-top:0}
+label.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:6px 0}label.s input{grid-column:1/3;width:100%}label.s b{color:#b9c2e0;font-weight:500}
+select{background:#1b2030;color:#e6e8ee;border:1px solid #2c3346;border-radius:5px;padding:2px 4px;font:inherit}
+.bar{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center;font-size:12px}.bar div{background:#1a1f2d;height:8px;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}.bar b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.r{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid #1a1f2d}.r b{font-variant-numeric:tabular-nums}.bad,.r.bad b{color:#ff7a8c}.ok,.r.ok b{color:#6fe39a}.treg{color:#63ff7c}.dim{color:#8a90a8}
+#insp,#log{background:#131724;border:1px solid #232838;border-radius:8px;padding:8px 10px;min-height:44px;font-size:12.5px}#log div{margin:2px 0}code{font-size:11px;color:#b9c2e0;word-break:break-all}
+#legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px}#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+canvas.sm{width:300px;display:block}p{margin:6px 0;color:#c3c8d6}
+#units{flex:1;display:none;overflow-y:auto;padding:16px}#ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;max-width:1500px;margin:0 auto}
+.unit{background:#131724;border:1px solid #232838;border-radius:10px;overflow:hidden}.unit canvas{width:100%;display:block;aspect-ratio:340/230}.unit .uh{display:flex;justify-content:space-between;gap:8px;padding:8px 12px 0}.unit .uh span{color:#8a90a8;font-size:12px}.unit p{padding:0 12px 10px;margin:4px 0 0;font-size:12.5px}
+@media(max-width:820px){main{flex-direction:column}#stage{flex-direction:column}#wrap{min-height:56vh}aside{width:auto;border-left:0;border-top:1px solid #232838}}
+</style></head><body>
+<header><h1>Thymus tissue simulator</h1>
+<button class="tab" data-t="organ">Whole organ</button><button class="tab" data-t="lobule">Lobule: live simulation</button><button class="tab" data-t="periph">After graduation: training cycle</button><button class="tab" data-t="ftu">FTUs: light-sheet view</button><button class="tab" data-t="units">Microunits</button><span id="day"></span></header>
+<main><div id="stage"><div id="wrap"><canvas id="cv"></canvas>
+<div id="tools">
+<label><input type="checkbox" id="L_cells"> Thymocytes</label><label><input type="checkbox" id="L_stroma"> Stroma</label><label><input type="checkbox" id="L_vessels"> Vessels</label><label><input type="checkbox" id="L_chemo"> Chemokine gradients</label><label><input type="checkbox" id="L_labels"> Labels</label>
+<label>Colour by <select id="colorMode"><option value="stage">stage</option><option value="self">grip on self</option><option value="mhc">MHC restriction</option></select></label></div>
+<div id="zoom"><button class="b" id="zout">-</button><button class="b" id="zfit">Fit</button><button class="b" id="zin">+</button></div></div>
+<aside id="sideL">
+<h2>Controls</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b" id="pause">Pause</button><button class="b" id="warm">Skip 30 days</button><button class="b" id="restart">Empty the thymus</button></div>
+<label class="s"><span>Speed</span><b id="speedV"></b><input type="range" id="speed" min="0.25" max="8" step="0.25" value="1"></label>
+<label class="s"><span>Progenitors arriving from bone marrow</span><b id="seedV"></b><input type="range" id="seed" min="0" max="120" step="5" value="50"></label>
+<label class="s"><span>Age (involution: fewer progenitors, more fat)</span><b id="ageV"></b><input type="range" id="age" min="1" max="80" step="1" value="1"></label>
+<label class="s"><span>Stress hormone (glucocorticoid)</span><b id="stressV"></b><input type="range" id="stress" min="0" max="1" step="0.05" value="0"></label>
+<label class="s"><span>Positive selection threshold</span><b id="thPosV"></b><input type="range" id="thPos" min="13" max="18" step="1" value="16"></label>
+<label class="s"><span>Negative selection threshold</span><b id="thNegV"></b><input type="range" id="thNeg" min="14" max="20" step="1" value="17"></label>
+<label><input type="checkbox" id="aire" checked> AIRE working (uncheck to model AIRE deficiency)</label>
+<h2>Receptor grip on self</h2><canvas class="sm" id="affh" width="600" height="200" style="height:100px"></canvas><p id="affT" class="dim"></p>
+<h2>Inspector</h2><div id="insp"></div>
+<h2>Who is in the lobule now</h2><div id="census"></div>
+<h2>The three exams (cumulative)</h2><div id="funnel"></div>
+<h2>Population over time</h2><canvas class="sm" id="chart" width="600" height="220" style="height:110px"></canvas>
+<p class="dim">Blue: double negative. Violet: double positive. Yellow: single positive. Grey: dying.</p>
+<h2>Events</h2><div id="log"></div>
+<h2>Legend</h2><div id="legend"></div>
+<h2>Model notes</h2><p class="dim">Agent-based, two-dimensional, not to scale. Each receptor is a random 20-bit string; grip on a self peptide is the number of matching bits. 24 common peptides are shown everywhere; 120 tissue-restricted ones are shown only in the medulla, each epithelial cell carrying about ten. Medullary AIRE+ cells show tissue antigens only while licensed by a CD4 single-positive visit within the last week; dendritic cells arriving from the body carry 20 further antigens. Stage durations follow mouse data, compressed so that 1x speed is 12 hours per second.</p>
+</aside>
+<aside id="sideF" style="display:none">
+<h2>Functional tissue unit (FTU)</h2>
+<p>The FTU of the thymus is the <b>lobule</b>: a cap of cortex over a core of medulla, bounded by capsule and septa, the smallest block that does the organ's whole job (progenitor in, selected naive T cell out). Each yellow outline is one FTU. Click one to measure it.</p>
+<label style="display:block">Depth in the stack (z): <span id="fzV"></span><input style="width:100%" type="range" id="fz" min="0" max="2567" step="2.48" value="1283"></label>
+<label style="display:block">Age: <span id="fageV"></span><input style="width:100%" type="range" id="fage" min="1" max="80" step="1" value="1"></label>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="b" id="fplay">Scan through z</button><button class="b" id="fopen">Open this FTU in the live simulation</button></div>
+<label><input type="checkbox" id="fout" checked> FTU outlines</label>
+<p class="dim">Channels: dim red, cortex (packed thymocytes). Magenta, medulla. Green points, epithelial cell nuclei. Cyan, high-density epithelial clusters (old thymus only). Black gaps inside the tissue, fat.</p>
+<h2>Selected FTU</h2><div id="fsel"></div>
+<h2>Whole stack</h2><div id="fall"></div>
+<h2>What is grounded in data</h2>
+<table style="width:100%;font-size:12px;border-collapse:collapse" id="ftab"></table>
+<p class="dim">I could not download raw light-sheet voxels (the HuBMAP file server refused connections and the journal videos are behind a bot check), so the tissue shape here is generated, then scaled and populated with the published numbers above. It is not a rendering of a real image.</p>
+</aside>
+<aside id="sideP" style="display:none">
+<h2>Start an infection</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b" id="infA">Infect with virus A</button><button class="b" id="infB">Infect with bacterium B</button><button class="b" id="pReset">Reset</button></div>
+<p id="pmsg" class="ok"></p>
+<p class="dim">Infect once, wait for clearance, then infect again with the same pathogen: memory cells respond faster. Speed and age are set on the lobule tab; an older thymus supplies fewer naive cells.</p>
+<h2>T cells in the body now</h2><div id="pstats"></div>
+<h2>Infection over time</h2><canvas class="sm" id="pchart" width="600" height="220" style="height:110px"></canvas>
+<p class="dim">Red: pathogen load. Cyan: activated and effector T cells. Violet: memory cells. Pink: antibody.</p>
+<h2>Who is who</h2><div id="plegend" style="display:flex;flex-direction:column;gap:3px;font-size:12.5px"></div>
+<h2>What trains what</h2>
+<p>Mature T cells do not present antigen to thymocytes; T cells read antigens, they do not show them. The teaching is done by epithelial and dendritic cells. Three real loops connect mature cells back to the school:</p>
+<p><b>Licensing.</b> Newly selected CD4 cells in the medulla signal the medullary epithelial cells (RANKL, CD40L), which is what makes them mature and switch on AIRE. In the lobule view an AIRE+ cell only shows tissue antigens after a CD4 cell has visited.</p>
+<p><b>Couriers.</b> Dendritic cells that picked up antigens out in the body migrate back into the thymus (green stars in the lobule). Thymocytes that react to what they carry are deleted or become regulatory, so this loop teaches tolerance, not attack.</p>
+<p><b>Lymph node.</b> Learning to fight a foreign antigen happens here, outside the thymus: a dendritic cell presents it to naive T cells, and the matching one becomes helpers, killers and memory.</p>
+<p class="dim">Simplified model. Matching receptors are made thousands of times more common than in reality so the response is visible.</p>
+</aside>
+<aside id="sideO" style="display:none">
+<h2>The organ</h2><p>The thymus sits behind the breastbone, on top of the heart. It is the school where T cells are made and, mostly, killed: only cells that can recognise the body's own MHC but do not attack the body are allowed to leave.</p>
+<p>Two lobes are wrapped in a capsule. Septa dip inward from the capsule and divide each lobe into lobules, but never cut all the way through, so the pale medulla is one continuous branching core with a dark cortex cap over each lobule.</p>
+<h2>Blood and lymph</h2><p>Arteries (mostly branches of the internal thoracic arteries) run in along the septa to the cortico-medullary junction. From there capillary loops climb into the cortex and return to venules at the junction. Veins leave along the septa and drain to the left brachiocephalic vein.</p>
+<p>The thymus has only efferent lymphatics: nothing is delivered to it by lymph, which helps keep foreign antigens out of the classroom.</p>
+<h2>Explore</h2><p><b>Click any lobule</b> to open the live cell-level simulation. Scroll to zoom, drag to pan, double-click to reset.</p>
+<p class="dim">Schematic section, procedurally generated; lobule count and vessel routes are illustrative.</p>
+</aside></div>
+<div id="units"><div id="ugrid"></div></div></main>
+<script>
+'use strict';
+// ---------- lobule geometry (polar coordinates around the medulla centre) ----------
+const W=1000,H=760,CX=500,CY=385,EX=1.28,TAU=Math.PI*2;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const grand=mulberry32(11);
+function Rout(th){return 318*(1+0.05*Math.sin(3*th+0.5)+0.035*Math.sin(5*th+1.7)+0.02*Math.sin(8*th))}
+function mf(th){return 0.42*(1+0.10*Math.sin(4*th+1)+0.07*Math.sin(7*th+2))}
+let P_th=0,P_rho=0;
+function polar(x,y){const u=(x-CX)/EX,v=y-CY;P_th=Math.atan2(v,u);P_rho=Math.hypot(u,v)/Rout(P_th)}
+function xy(rho,th){const r=rho*Rout(th);return [CX+EX*r*Math.cos(th),CY+r*Math.sin(th)]}
+const SEPTA=[-2.35,-0.55,1.35];
+function angd(a,b){let d=a-b;while(d>Math.PI)d-=TAU;while(d<-Math.PI)d+=TAU;return d}
+function septW(rho,s){const e=mf(s)+0.09;return rho<e?-1:0.016+0.034*(rho-e)/(1-e)}
+function inSeptum(rho,th){for(const s of SEPTA){if(Math.abs(angd(th,s))<septW(rho,s))return true}return false}
+function zone(rho,th){const m=mf(th);if(rho>1.05)return'outside';if(rho>1)return'capsule';if(inSeptum(rho,th))return'septum';if(rho>0.9)return'scz';if(rho>m+0.06)return'cortex';if(rho>m)return'cmj';return'medulla'}
+function scatter(n,minD,test){const out=[];let tries=0;while(out.length<n&&tries++<n*600){const x=grand()*W,y=grand()*H;polar(x,y);if(!test(P_rho,P_th))continue;let ok=true;for(const o of out)if((o.x-x)**2+(o.y-y)**2<minD*minD){ok=false;break}if(ok)out.push({x,y,rho:P_rho,th:P_th})}return out}
+
+// ---------- paths ----------
+function mkPath(pts,type){const L=[0];for(let i=1;i<pts.length;i++)L.push(L[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));return{pts,L,len:L[L.length-1],type}}
+function pathAt(p,s){const d=s*p.len;let i=1;while(i<p.L.length-1&&p.L[i]<d)i++;const f=(d-p.L[i-1])/((p.L[i]-p.L[i-1])||1);return[p.pts[i-1][0]+f*(p.pts[i][0]-p.pts[i-1][0]),p.pts[i-1][1]+f*(p.pts[i][1]-p.pts[i-1][1])]}
+const VSPEED={artery:70,arteriole:40,capillary:16,medcap:18,venule:26,vein:48,lymph:7};
+function mkParticles(paths){const out=[];for(const p of paths){const n=Math.max(2,Math.round(p.len/(p.type==='capillary'||p.type==='medcap'?16:11)));for(let i=0;i<n;i++)out.push({p,s:(i+grand())/n})}return out}
+function moveParticles(parts,dt){for(const b of parts){b.s+=VSPEED[b.p.type]*dt/b.p.len;if(b.s>=1)b.s-=1}}
+
+// ---------- vessels of the lobule ----------
+const VESSELS=[],PORTALS=[];
+(function(){
+  const a=[],v=[];
+  for(let i=0;i<=160;i++){const th=-Math.PI+TAU*i/160;a.push(xy(mf(th)+0.05,th));v.push(xy(mf(th)-0.025,th))}
+  VESSELS.push(mkPath(a,'arteriole'),mkPath(v,'venule'));
+  for(const s of SEPTA){
+    const pa=[],pv=[],pl=[];
+    for(let k=0;k<=24;k++){const f=k/24;
+      pa.push(xy(1.16-f*(1.16-mf(s)-0.05),s-0.012-0.01*(1-f)));
+      pv.push(xy(mf(s)-0.025+f*(1.16-mf(s)+0.025),s+0.012+0.01*f));
+      pl.push(xy(0.62+f*0.54,s+0.004*Math.sin(f*12)))}
+    VESSELS.push(mkPath(pa,'artery'),mkPath(pv,'vein'),mkPath(pl,'lymph'));
+  }
+  for(let i=0;i<32;i++){
+    const th0=-Math.PI+TAU*(i+0.5)/32+(grand()-.5)*0.04,th1=th0+0.11;
+    if(SEPTA.some(s=>Math.abs(angd(th0,s))<0.09||Math.abs(angd(th1,s))<0.09))continue;
+    const top=0.80+grand()*0.14,ph=grand()*6,pts=[];
+    for(let k=0;k<=14;k++){const f=k/14;pts.push(xy(mf(th0)+0.05+f*(top-mf(th0)-0.05),th0+0.012*Math.sin(f*9+ph)*Math.sin(f*Math.PI)))}
+    for(let k=1;k<5;k++)pts.push(xy(top+0.014*Math.sin(k/5*Math.PI),th0+0.11*k/5));
+    for(let k=0;k<=14;k++){const f=1-k/14;pts.push(xy(mf(th1)-0.025+f*(top-mf(th1)+0.025),th1+0.012*Math.sin(f*9+ph+2)*Math.sin(f*Math.PI)))}
+    VESSELS.push(mkPath(pts,'capillary'));
+  }
+  for(let i=0;i<7;i++){
+    const t0=-Math.PI+TAU*i/7+grand()*0.3,t1=t0+1.6+grand()*1.4;
+    const A=xy(mf(t0)+0.05,t0),B=xy(mf(t1)-0.025,t1),C=xy(0.12*grand(),grand()*TAU),pts=[];
+    for(let k=0;k<=18;k++){const f=k/18,g=1-f;pts.push([g*g*A[0]+2*g*f*C[0]+f*f*B[0],g*g*A[1]+2*g*f*C[1]+f*f*B[1]])}
+    VESSELS.push(mkPath(pts,'medcap'));
+  }
+  for(let i=0;i<16;i++){const th=-Math.PI+TAU*(i+0.5)/16+(grand()-.5)*0.1;const p=xy(mf(th)-0.025,th);PORTALS.push({x:p[0],y:p[1],th})}
+})();
+const BLOOD=mkParticles(VESSELS);
+
+// ---------- stroma ----------
+const CTEC=scatter(175,25,(r,t)=>r>mf(t)+0.07&&r<0.975&&!inSeptum(r,t));
+for(const c of CTEC){c.nb=CTEC.filter(o=>o!==c).map(o=>[(o.x-c.x)**2+(o.y-c.y)**2,o]).sort((a,b)=>a[0]-b[0]).slice(0,3).filter(a=>a[0]<55*55).map(a=>a[1])}
+const NURSE=scatter(7,70,(r,t)=>r>0.72&&r<0.86&&!inSeptum(r,t)&&!inSeptum(r,t+0.07)&&!inSeptum(r,t-0.07));
+const HASSALL=scatter(4,75,(r,t)=>r<mf(t)*0.62).map(h=>(h.r=13+grand()*9,h));
+const MTEC=scatter(95,19,(r,t)=>r<mf(t)-0.03).filter(m=>!HASSALL.some(h=>Math.hypot(h.x-m.x,h.y-m.y)<h.r+8));
+const DC=scatter(34,24,(r,t)=>r<mf(t)+0.05&&(r>mf(t)-0.12||grand()<0.25));
+const BCELL=scatter(9,30,(r,t)=>r<mf(t)-0.05);
+const FIBRO=[];for(let i=0;i<70;i++){const th=grand()*TAU;const p=xy(1.025,th);FIBRO.push({x:p[0],y:p[1],th})}
+const ADIPO=[];for(let i=0;i<150;i++){const th=grand()*TAU,inS=i%3===0;const s=SEPTA[i%3];const rho=inS?0.7+grand()*0.4:1.06+grand()*0.07;const p=xy(rho,inS?s+(grand()-.5)*0.05:th);ADIPO.push({x:p[0],y:p[1],r:5+grand()*5,rank:grand()})}
+const MACS=scatter(46,34,(r,t)=>r>mf(t)-0.05&&r<0.95&&!inSeptum(r,t)).map(m=>(m.hx=m.x,m.hy=m.y,m.full=0,m.tg=null,m));
+
+// ---------- self-peptide universe and T-cell receptors ----------
+const NB=20,MASK=(1<<NB)-1;
+function pop(v){v=v-((v>>1)&0x55555555);v=(v&0x33333333)+((v>>2)&0x33333333);return(((v+(v>>4))&0xF0F0F0F)*0x1010101)>>>24}
+const prng=mulberry32(99);
+const UBIQ=Array.from({length:24},()=>(prng()*MASK)|0),TRA=Array.from({length:140},()=>(prng()*MASK)|0);
+const TRA_NAMES=['insulin (pancreas)','thyroglobulin (thyroid)','myelin protein (brain)','retinal IRBP (eye)','casein (mammary gland)','salivary protein (salivary gland)','H/K ATPase (stomach)','tyrosinase (skin)','21-hydroxylase (adrenal)','collagen II (cartilage)','albumin (liver)','crystallin (lens)','mucin (gut)','GAD67 (islets / brain)','surfactant protein (lung)','uromodulin (kidney)'];
+function traName(i){return i>=120?'antigen #'+(i-119)+' carried in from the body by a dendritic cell':TRA_NAMES[i]||('tissue-restricted antigen #'+i)}
+const MIG=[]; // dendritic cells that migrated in from the periphery
+const aff=(tcr,p)=>NB-pop((tcr^p)&MASK);
+const rng=mulberry32(2024);
+// each medullary epithelial cell shows a small random subset of tissue antigens (mosaic expression)
+for(const m of MTEC){m.aire=grand()<0.38;m.tras=[];if(m.aire){for(let i=0;i<10;i++)m.tras.push((grand()*100)|0);m.tras.push(100+((grand()*20)|0))}else{m.tras.push(100+((grand()*20)|0),100+((grand()*20)|0))}}
+for(const d of DC){d.tras=[];for(const m of MTEC)if(Math.hypot(m.x-d.x,m.y-d.y)<85)for(const t of m.tras)if(grand()<0.7)d.tras.push(t)}
+// spatial lookup of antigen-presenting stroma
+const G2=40,GC=Math.ceil(W/G2),GR=Math.ceil(H/G2),APC=Array.from({length:GC*GR},()=>[]);
+function addAPC(o,kind){o.kind=kind;APC[((o.y/G2)|0)*GC+((o.x/G2)|0)].push(o)}
+CTEC.forEach(o=>addAPC(o,'cTEC'));MTEC.forEach(o=>addAPC(o,'mTEC'));DC.forEach(o=>addAPC(o,'DC'));
+function nearAPC(x,y,r,cortical){let best=null,bd=r*r;const gx=(x/G2)|0,gy=(y/G2)|0;for(let j=gy-1;j<=gy+1;j++)for(let i=gx-1;i<=gx+1;i++){if(i<0||j<0||i>=GC||j>=GR)continue;for(const o of APC[j*GC+i]){if((o.kind==='cTEC')!==cortical)continue;const d=(o.x-x)**2+(o.y-y)**2;if(d<bd){bd=d;best=o}}}return best}
+
+const P={speed:1,seed:50,age:1,stress:0,aire:true,thPos:16,thNeg:17,paused:false};
+const STAGES=['ETP','DN2','DN3','DN4','DP','SP4','SP8','Treg'];
+const STAGE_INFO={
+ ETP:['Early thymic progenitor (DN1)','Fresh from the bone marrow. Entered through a venule at the cortico-medullary junction; not yet committed to being a T cell.'],
+ DN2:['Double negative 2','Committed to the T lineage, crawling outward through the cortex and starting to rearrange receptor genes.'],
+ DN3:['Double negative 3','Under the capsule, sitting the first exam: did the randomly assembled receptor beta chain come out functional?'],
+ DN4:['Double negative 4 (dividing)','Passed beta-selection. Rewarded with a burst of cell divisions in the subcapsular zone.'],
+ DP:['Double positive (CD4+ CD8+)','Has a complete, unique T-cell receptor. Scanning cortical epithelial cells: recognise self-MHC within a few days or die of neglect.'],
+ SP4:['CD4 single positive (helper lineage)','Positively selected on MHC class II. In the medulla it is shown the body\'s own proteins; a strong reaction means death.'],
+ SP8:['CD8 single positive (killer lineage)','Positively selected on MHC class I. In the medulla it is shown the body\'s own proteins; a strong reaction means death.'],
+ Treg:['Regulatory T cell','Reacted to self just strongly enough to be diverted into a peacekeeper instead of being killed.']};
+const CAUSES={beta:'failed beta-selection (no working receptor chain)',neglect:'death by neglect (could not recognise self-MHC)',negCortex:'negative selection in the cortex (bound common self peptides too strongly)',negMed:'negative selection in the medulla (bound a self antigen too strongly)',stress:'glucocorticoid-induced death'};
+let S;
+function resetSim(){S={t:0,cells:[],nextId:1,seedAcc:0,histAcc:0,hist:[],log:[],grads:0,
+ stats:{entered:0,betaTested:0,beta:0,dpMade:0,neglect:0,negCortex:0,negMed:0,stress:0,posSel:0,emCD4:0,emCD8:0,emTreg:0,emAuto:0}};
+ for(const m of MACS){m.x=m.hx;m.y=m.hy;m.full=0;m.tg=null}MIG.length=0;S.migAcc=0;S.migKills=0;for(const m of MTEC)m.lic=0}
+function involution(){return Math.exp(-0.035*Math.max(0,P.age-1))}
+function logEv(msg,cls){S.log.unshift({t:S.t,msg,cls});if(S.log.length>40)S.log.pop()}
+function makeTCR(c){c.tcr=(rng()*MASK)|0;c.cls=rng()<0.62?'II':'I';c.aU=0;c.aUi=0;for(let i=0;i<UBIQ.length;i++){const a=aff(c.tcr,UBIQ[i]);if(a>c.aU){c.aU=a;c.aUi=i}}
+ c.hits=[];c.maxT=0;c.maxTi=0;for(let i=0;i<TRA.length;i++){const a=aff(c.tcr,TRA[i]);if(a>c.maxT){c.maxT=a;c.maxTi=i}if(a>=15)c.hits.push(i,a)}}
+function newCell(x,y,st){return{id:S.nextId++,x,y,st,age:0,born:S.t,dwell:0,timer:0,div:4,sig:0,chk:rng(),med:0,inMed:false,mature:false,apop:0,cause:null,dead:false,tcr:0,cls:null,aU:0,hits:null,maxT:0}}
+function kill(c,cause){if(c.apop>0)return;c.apop=0.01;c.cause=cause;S.stats[cause]++}
+const DG=12,DC_=Math.ceil(W/DG),DR=Math.ceil(H/DG),DENS=new Uint16Array(DC_*DR);
+
+function step(dt){
+  S.t+=dt;const cells=S.cells,st=S.stats;
+  // progenitors arrive from the blood at the cortico-medullary junction
+  S.seedAcc+=P.seed*involution()*dt/24;
+  while(S.seedAcc>=1){S.seedAcc--;const p=PORTALS[(rng()*PORTALS.length)|0];cells.push(newCell(p.x+(rng()-.5)*6,p.y+(rng()-.5)*6,'ETP'));st.entered++}
+  S.migAcc+=5*dt/24;while(S.migAcc>=1){S.migAcc--;const p=PORTALS[(rng()*PORTALS.length)|0];const d={x:p.x,y:p.y,life:120,tras:[]};for(let i=0;i<5;i++)d.tras.push(120+((rng()*20)|0));MIG.push(d)}
+  for(let i=MIG.length-1;i>=0;i--){const d=MIG[i];d.life-=dt;if(d.life<=0){MIG.splice(i,1);continue}const nx=d.x+(rng()-.5)*9*Math.sqrt(dt)-(d.x-CX)*0.004*dt,ny=d.y+(rng()-.5)*9*Math.sqrt(dt)-(d.y-CY)*0.004*dt;polar(nx,ny);if(P_rho<mf(P_th)-0.02){d.x=nx;d.y=ny}}
+  for(const m of MTEC)if(m.lic>0)m.lic-=dt;
+  DENS.fill(0);for(const c of cells)if(!c.apop)DENS[((c.y/DG)|0)*DC_+((c.x/DG)|0)]++;
+  const apo=[],born=[],sq=Math.sqrt(dt)*1.7;
+  for(let n=0;n<cells.length;n++){
+    const c=cells[n];
+    if(c.apop>0){c.apop+=dt;if(c.apop>18)c.dead=true;else apo.push(c);continue}
+    c.age+=dt;polar(c.x,c.y);const rho=P_rho,th=P_th,m=mf(th);
+    let ox=c.x-CX,oy=c.y-CY;const on=Math.hypot(ox,oy)||1;ox/=on;oy/=on;
+    let drift=0,jit=2.2,tx=0,ty=0;
+    switch(c.st){
+      case'ETP':drift=0.5;if(c.age>48){c.st='DN2';c.age=0}break;
+      case'DN2':drift=2.3;if(rho>0.62||c.age>72){c.st='DN3';c.age=0}break;
+      case'DN3':if(rho<0.92&&c.age<170)drift=2.3;else{c.dwell+=dt;if(c.dwell>24){st.betaTested++;if(rng()<0.55){c.st='DN4';c.age=0;c.timer=0}else kill(c,'beta')}}break;
+      case'DN4':c.timer+=dt;if(c.timer>=9){c.timer=0;if(c.div>0){c.div--;const d=newCell(c.x+(rng()-.5)*8,c.y+(rng()-.5)*8,'DN4');d.div=c.div;d.timer=rng()*3;born.push(d)}else{c.st='DP';c.age=0;makeTCR(c);st.dpMade++}}break;
+      case'DP':drift=-1.25;jit=2.6;
+        if(P.stress>0&&rng()<P.stress*0.03*dt){kill(c,'stress');break}
+        if(c.age>84){kill(c,'neglect');break}
+        c.chk+=dt;if(c.chk>=1){c.chk=0;if(nearAPC(c.x,c.y,26,true)){
+          if(c.aU>=P.thNeg){if(rng()<0.35)kill(c,'negCortex')}
+          else if(c.aU>=P.thPos&&++c.sig>=4){c.st=c.cls==='II'?'SP4':'SP8';c.age=0;st.posSel++}}}
+        break;
+      default: // SP4, SP8, Treg
+        if(c.mature){let bd=1e9,bp=null;for(const p of PORTALS){const d=(p.x-c.x)**2+(p.y-c.y)**2;if(d<bd){bd=d;bp=p}}
+          const d=Math.sqrt(bd)||1;tx=(bp.x-c.x)/d*5;ty=(bp.y-c.y)/d*5;jit=1.5;
+          if(d<7){emigrate(c);continue}}
+        else if(!c.inMed){drift=-3.6;if(rho<m-0.035)c.inMed=true}
+        else{jit=7;c.med+=dt;if(c.med>108){c.mature=true}
+          c.chk+=dt;if(c.chk>=1&&c.st!=='Treg'){c.chk=0;const a=nearAPC(c.x,c.y,32,false);let hit=0,h2=c.hits;for(const d of MIG){if((d.x-c.x)**2+(d.y-c.y)**2<900)for(let i=0;i<h2.length;i+=2)if(h2[i]>=120&&h2[i+1]>=P.thNeg&&d.tras.indexOf(h2[i])>=0){hit=h2[i+1];S.migKills++}}
+            if(a){if(a.kind==='mTEC'&&c.st==='SP4')a.lic=168;
+            const set=a.tras,h=c.hits;for(let i=0;i<h.length;i+=2){if(h[i+1]>=P.thNeg&&h[i+1]>hit&&set.indexOf(h[i])>=0&&(h[i]>=100||(P.aire&&(a.kind==='DC'||(a.aire&&a.lic>0)))))hit=h[i+1]}
+            if(a.kind==='DC'&&c.aU>=P.thNeg&&c.aU>hit)hit=c.aU;
+            }if(hit){if(c.st==='SP4'&&hit===P.thNeg&&rng()<0.6){c.st='Treg';logEv('A CD4 cell reacted mildly to self and was retrained as a regulatory T cell','treg')}else kill(c,'negMed')}}}
+    }
+    if(c.apop>0)continue;
+    // crowding: slide down the local density gradient
+    const gi=((c.y/DG)|0)*DC_+((c.x/DG)|0);
+    const gx=(DENS[gi+1]||0)-(DENS[gi-1]||0),gy=(DENS[gi+DC_]||0)-(DENS[gi-DC_]||0);
+    const nx=c.x+(drift*ox+tx-0.35*gx)*dt+(rng()-.5)*jit*sq,ny=c.y+(drift*oy+ty-0.35*gy)*dt+(rng()-.5)*jit*sq;
+    polar(nx,ny);const r2=P_rho,t2=P_th,m2=mf(t2);let ok=r2<0.985&&!inSeptum(r2,t2);
+    if(ok){if(c.st==='DP')ok=r2>m2+0.02;else if(c.st==='DN4')ok=r2>0.86;else if(c.inMed&&!c.mature)ok=r2<m2-0.012;else if(c.st==='DN3'||c.st==='DN2')ok=r2>m2-0.03}
+    if(ok||(c.st==='DN4'&&r2>rho&&r2<0.985)){c.x=nx;c.y=ny}
+  }
+  for(const b of born)cells.push(b);
+  // macrophages clear the dead
+  for(const mc of MACS){if(mc.full>0)mc.full-=dt;
+    if(mc.tg&&(mc.tg.dead||!mc.tg.apop))mc.tg=null;
+    if(!mc.tg&&mc.full<=0){let bd=95*95;for(const a of apo){if(a.claimed)continue;const d=(a.x-mc.x)**2+(a.y-mc.y)**2;if(d<bd){bd=d;mc.tg=a}}if(mc.tg)mc.tg.claimed=true}
+    const gx=mc.tg?mc.tg.x:mc.hx,gy=mc.tg?mc.tg.y:mc.hy,d=Math.hypot(gx-mc.x,gy-mc.y);
+    if(mc.tg&&d<6){mc.tg.dead=true;mc.tg=null;mc.full=5}
+    else if(d>1){const v=Math.min(d,(mc.tg?8:2)*dt);mc.x+=(gx-mc.x)/d*v;mc.y+=(gy-mc.y)/d*v}}
+  let w=0;for(let n=0;n<cells.length;n++){const c=cells[n];if(!c.dead)cells[w++]=c}cells.length=w;
+  S.histAcc+=dt;if(S.histAcc>=6){S.histAcc=0;S.hist.push(census());if(S.hist.length>240)S.hist.shift()}
+}
+function emigrate(c){c.dead=true;const st=S.stats;let best=c.aU,name='a common self peptide';if(c.maxT>best){best=c.maxT;name=traName(c.maxTi)}
+  if(c.st==='Treg'){st.emTreg++;return}
+  if(c.st==='SP4')st.emCD4++;else st.emCD8++;
+  if(best>=P.thNeg){st.emAuto++;logEv('Self-reactive '+(c.st==='SP4'?'CD4':'CD8')+' cell escaped: it never met '+name+' in the medulla','bad')}
+  else if(++S.grads%12===0)logEv('Graduate: a naive '+(c.st==='SP4'?'CD4 helper':'CD8 killer')+' T cell left through a venule','ok')}
+function census(){const o={t:S.t,ETP:0,DN2:0,DN3:0,DN4:0,DP:0,SP4:0,SP8:0,Treg:0,dying:0,naive:0};for(const c of S.cells){if(c.apop)o.dying++;else{o[c.st]++;if(c.mature)o.naive++}}return o}
+resetSim();
+
+// ---------- lobule renderer ----------
+const SS=2,staticCv=document.createElement('canvas');staticCv.width=W*SS;staticCv.height=H*SS;
+const LAYERS={vessels:true,stroma:true,cells:true,chemo:false,labels:true};
+let colorMode='stage',selected=null;
+const COL={ETP:'#ffffff',DN2:'#9ad1ff',DN3:'#4a9cff',DN4:'#2fe0c4',DP:'#b48cff',SP4:'#ffd34d',SP8:'#ff8b4a',Treg:'#63ff7c',dying:'#8a8f98'};
+const VCOL={artery:'#ff4b4b',arteriole:'#ff5d5d',capillary:'#ff7a6b',medcap:'#ff7a6b',venule:'#4f8dff',vein:'#3f78f0',lymph:'#6fdc8c'};
+const VW={artery:6,arteriole:3,capillary:1.8,medcap:1.8,venule:4,vein:6.5,lymph:2.5};
+function ringPath(c,f){c.beginPath();for(let i=0;i<=240;i++){const th=-Math.PI+TAU*i/240,p=xy(f(th),th);i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}c.closePath()}
+function strokePath(c,p){c.beginPath();p.pts.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.stroke()}
+function blob(c,x,y,r,n,seed,amp){c.beginPath();for(let i=0;i<=n;i++){const a=TAU*i/n,rr=r*(1+amp*Math.sin(a*3+seed)+amp*0.6*Math.sin(a*5+seed*2));const px=x+rr*Math.cos(a),py=y+rr*Math.sin(a);i?c.lineTo(px,py):c.moveTo(px,py)}c.closePath()}
+function star(c,x,y,r,k,seed){for(let i=0;i<k;i++){const a=seed+TAU*i/k;c.moveTo(x,y);c.quadraticCurveTo(x+r*0.6*Math.cos(a+0.3),y+r*0.6*Math.sin(a+0.3),x+r*Math.cos(a),y+r*Math.sin(a))}}
+function buildStatic(){
+  const c=staticCv.getContext('2d');c.setTransform(SS,0,0,SS,0,0);c.clearRect(0,0,W,H);c.lineCap='round';c.lineJoin='round';
+  ringPath(c,()=>1.05);c.fillStyle='#b48f68';c.fill();
+  ringPath(c,()=>1);c.fillStyle='#3f2f6b';c.fill();
+  ringPath(c,()=>0.9);c.fillStyle='#33265a';c.fill();
+  ringPath(c,th=>mf(th)+0.06);c.fillStyle='#5a3c6c';c.fill();
+  ringPath(c,th=>mf(th));c.fillStyle='#7b4d76';c.fill();
+  for(const s of SEPTA){const e=mf(s)+0.09;c.beginPath();for(let k=0;k<=20;k++){const r=e+(1.03-e)*k/20,p=xy(r,s-septW(r,s));k?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1])}for(let k=20;k>=0;k--){const r=e+(1.03-e)*k/20,p=xy(r,s+septW(r,s));c.lineTo(p[0],p[1])}c.closePath();c.fillStyle='#b48f68';c.fill()}
+  if(LAYERS.chemo){const cw=250,ch=190,t=document.createElement('canvas');t.width=cw;t.height=ch;const tc=t.getContext('2d'),im=tc.createImageData(cw,ch);
+    for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){polar(i*4+2,j*4+2);if(P_rho>=1||inSeptum(P_rho,P_th))continue;const m=mf(P_th),o=(j*cw+i)*4;
+      if(P_rho>m){const g=(P_rho-m)/(1-m);im.data[o]=40;im.data[o+1]=230;im.data[o+2]=170;im.data[o+3]=150*g*g}else{const g=1-P_rho/m*0.7;im.data[o]=255;im.data[o+1]=165;im.data[o+2]=50;im.data[o+3]=150*g}}
+    tc.putImageData(im,0,0);c.imageSmoothingEnabled=true;c.drawImage(t,0,0,W,H)}
+  const fat=1-involution();
+  for(const a of ADIPO){if(a.rank>fat*1.15)continue;c.beginPath();c.arc(a.x,a.y,a.r*(0.8+fat),0,TAU);c.fillStyle='rgba(250,232,170,0.85)';c.fill();c.strokeStyle='#caa24a';c.lineWidth=0.8;c.stroke()}
+  c.strokeStyle='#7a5a3c';c.lineWidth=1.4;c.beginPath();for(const f of FIBRO){const dx=-Math.sin(f.th)*EX,dy=Math.cos(f.th);c.moveTo(f.x-dx*6,f.y-dy*6);c.lineTo(f.x+dx*6,f.y+dy*6)}c.stroke();
+  if(LAYERS.stroma){
+    c.strokeStyle='rgba(160,140,235,0.38)';c.lineWidth=1.3;c.beginPath();for(const t of CTEC)for(const o of t.nb){c.moveTo(t.x,t.y);c.quadraticCurveTo((t.x+o.x)/2+(t.y-o.y)*0.12,(t.y+o.y)/2+(o.x-t.x)*0.12,o.x,o.y)}c.stroke();
+    c.fillStyle='rgba(176,158,245,0.75)';for(const t of CTEC){blob(c,t.x,t.y,4.2,10,t.x,0.25);c.fill()}
+    for(const n of NURSE){blob(c,n.x,n.y,21,24,n.x,0.07);c.fillStyle='rgba(176,158,245,0.20)';c.fill();c.strokeStyle='rgba(205,190,255,0.9)';c.lineWidth=1.6;c.stroke();c.beginPath();c.arc(n.x+9,n.y-8,5,0,TAU);c.fillStyle='rgba(205,190,255,0.7)';c.fill()}
+    for(const m of MTEC){blob(c,m.x,m.y,7.5,10,m.y,0.18);c.fillStyle=m.aire?'rgba(255,170,205,0.62)':'rgba(226,150,190,0.36)';c.fill();c.strokeStyle='rgba(255,200,225,0.5)';c.lineWidth=0.7;c.stroke();if(m.aire){c.beginPath();c.arc(m.x,m.y,2.6,0,TAU);c.fillStyle='#6b5a66';c.fill()}}
+    for(const h of HASSALL){for(let k=5;k>=1;k--){blob(c,h.x,h.y,h.r*k/5,22,h.x+k,0.06);c.fillStyle=k%2?'#f3a3b8':'#d9728f';c.fill();c.strokeStyle='#8f3d5a';c.lineWidth=0.7;c.stroke()}}
+    for(const d of DC){c.strokeStyle='rgba(120,235,255,0.8)';c.lineWidth=1.2;c.beginPath();star(c,d.x,d.y,11,6,d.x);c.stroke();c.beginPath();c.arc(d.x,d.y,3.4,0,TAU);c.fillStyle='#78ebff';c.fill()}
+    for(const b of BCELL){c.beginPath();c.arc(b.x,b.y,3.4,0,TAU);c.fillStyle='#ff66c4';c.fill();c.strokeStyle='#fff';c.lineWidth=0.6;c.stroke()}
+  }
+  if(LAYERS.vessels){
+    for(const p of PORTALS){const g=c.createRadialGradient(p.x,p.y,2,p.x,p.y,17);g.addColorStop(0,'rgba(120,200,255,0.55)');g.addColorStop(1,'rgba(120,200,255,0)');c.fillStyle=g;c.beginPath();c.arc(p.x,p.y,17,0,TAU);c.fill()}
+    for(const v of VESSELS){if(v.type==='capillary'){c.strokeStyle='rgba(235,222,180,0.55)';c.lineWidth=5;strokePath(c,v)}
+      if(v.type==='lymph')c.setLineDash([5,4]);c.strokeStyle=VCOL[v.type];c.lineWidth=VW[v.type];c.globalAlpha=0.9;strokePath(c,v);c.globalAlpha=1;c.setLineDash([])}
+    for(const p of PORTALS){c.beginPath();c.arc(p.x,p.y,4.6,0,TAU);c.fillStyle='#8fb6ff';c.fill();c.strokeStyle='#e8f0ff';c.lineWidth=1;c.stroke()}
+  }
+}
+const LABELS=[['Capsule',1.03,-1.5,1.2],['Septum (trabecula) with artery, vein, lymphatic',0.86,SEPTA[1],1.17],['Subcapsular zone',0.95,-1.05,1.17],['Outer cortex',0.78,2.5,1.2],['Inner cortex',0.58,0.35,1.2],['Cortico-medullary junction',0.47,2.05,1.2],['Medulla',0.14,-2.0,0],["Hassall's corpuscle",0,0,-1],['Cortical capillary loop (blood-thymus barrier)',0.8,-1.9,1.19],['Post-capillary venule (entry and exit)',0,0,-2],['Thymic nurse cell',0,0,-3]];
+function drawLabels(c,sc){c.font=(11.5/sc)+'px system-ui,sans-serif';c.lineWidth=1/sc;c.textBaseline='middle';
+  for(const L of LABELS){let a,b;
+    if(L[3]===-1){const h=HASSALL[0];if(!h)continue;a=[h.x,h.y];b=[h.x+26,h.y+30]}
+    else if(L[3]===-2){const p=PORTALS[14];a=[p.x,p.y];b=[p.x-70,p.y+52]}
+    else if(L[3]===-3){const n=NURSE[0];if(!n)continue;a=[n.x,n.y];b=[n.x+34,n.y+34]}
+    else if(L[3]===0){a=b=xy(L[1],L[2])}
+    else{a=xy(L[1],L[2]);b=xy(L[3],L[2])}
+    const w=c.measureText(L[0]).width,left=b[0]<CX&&L[3]>0;let tx=left?b[0]-w-4/sc:b[0]+4/sc;tx=Math.max(4/sc,Math.min(W-w-4/sc,tx));
+    c.strokeStyle='rgba(255,255,255,0.6)';c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke();
+    c.fillStyle='rgba(10,12,18,0.72)';c.fillRect(tx-3/sc,b[1]-8/sc,w+6/sc,16/sc);c.fillStyle='#f2f3f7';c.fillText(L[0],tx,b[1])}}
+const AFFCOL=['#3d6fd9','#3d6fd9','#4d8be0','#58a8d8','#63c2b4','#7ed07a','#c9d14e','#ffb23e','#ff6a3a','#ff2d4a','#ff2d4a'];
+function cellColor(c){if(c.apop)return COL.dying;if(colorMode==='stage')return COL[c.st];if(!c.hits)return'#5c6170';
+  if(colorMode==='mhc')return c.cls==='I'?'#ff9f43':'#52d6ff';return AFFCOL[Math.max(0,Math.min(10,Math.max(c.aU,c.maxT)-10))]}
+function drawLobule(c,sc,time){
+  c.drawImage(staticCv,0,0,W,H);
+  if(LAYERS.vessels){c.fillStyle='#ffd0d0';c.beginPath();for(const b of BLOOD){if(b.p.type==='lymph')continue;const q=pathAt(b.p,b.s);c.moveTo(q[0]+1.2,q[1]);c.arc(q[0],q[1],1.2,0,TAU)}c.fill();
+    c.fillStyle='#d8ffe2';c.beginPath();for(const b of BLOOD){if(b.p.type!=='lymph')continue;const q=pathAt(b.p,b.s);c.moveTo(q[0]+1.3,q[1]);c.arc(q[0],q[1],1.3,0,TAU)}c.fill()}
+  if(LAYERS.cells){const buckets={};for(const t of S.cells){const k=cellColor(t);(buckets[k]||(buckets[k]=[])).push(t)}
+    for(const k in buckets){c.fillStyle=k;c.beginPath();for(const t of buckets[k]){const r=t.apop?Math.max(0.8,2.6-t.apop*0.1):(t.st==='DN4'?3.4:t.st==='DP'?2.7:3.1);c.moveTo(t.x+r,t.y);c.arc(t.x,t.y,r,0,TAU)}c.fill()}
+    c.strokeStyle='#ff4060';c.lineWidth=0.9;c.beginPath();for(const t of S.cells)if(t.apop&&t.apop<10){c.moveTo(t.x-2.6,t.y-2.6);c.lineTo(t.x+2.6,t.y+2.6);c.moveTo(t.x+2.6,t.y-2.6);c.lineTo(t.x-2.6,t.y+2.6)}c.stroke();
+    c.strokeStyle='#0b0d12';c.lineWidth=0.8;c.beginPath();for(const t of S.cells)if(t.mature&&!t.apop){c.moveTo(t.x+4.4,t.y);c.arc(t.x,t.y,4.4,0,TAU)}c.strokeStyle='#ffffff';c.stroke()}
+  if(LAYERS.stroma){if(P.aire){c.fillStyle='#ffe95c';c.beginPath();for(const m of MTEC)if(m.aire&&m.lic>0){c.moveTo(m.x+2.8,m.y);c.arc(m.x,m.y,2.8,0,TAU)}c.fill()}
+    for(const d of MIG){c.strokeStyle='#b6ff9a';c.lineWidth=1.4;c.beginPath();star(c,d.x,d.y,12,6,d.life*0.05);c.stroke();c.beginPath();c.arc(d.x,d.y,3.6,0,TAU);c.fillStyle='#b6ff9a';c.fill()}}
+  if(LAYERS.stroma)for(const m of MACS){blob(c,m.x,m.y,m.full>0?8.5:6.5,12,time*1.5+m.hx,0.2);c.fillStyle='rgba(255,150,60,0.8)';c.fill();c.strokeStyle='#ffd3a8';c.lineWidth=0.8;c.stroke();if(m.full>0){c.fillStyle='#5b3a1e';c.beginPath();c.arc(m.x-2,m.y+1,1.8,0,TAU);c.arc(m.x+2.4,m.y-1.5,1.4,0,TAU);c.fill()}}
+  if(LAYERS.labels)drawLabels(c,sc);
+  if(selected&&selected.x!==undefined&&!selected.dead){c.strokeStyle='#fff';c.lineWidth=2/sc;c.beginPath();c.arc(selected.x,selected.y,10,0,TAU);c.stroke()}
+}
+
+// ---------- whole-organ view: both lobes, lobules, vasculature ----------
+const ORG={lobules:[],paths:[],parts:[],img:null,idmap:null,spines:[],hass:[]};
+(function(){
+  const r=mulberry32(5);
+  for(const side of[-1,1]){
+    const xc=500+side*165,spine=[];
+    for(let k=0;k<=20;k++){const t=k/20;spine.push([xc-side*38*(1-t)*(1-t)+side*12*Math.sin(t*3),118+t*520])}
+    ORG.spines.push({side,pts:spine});
+    for(let row=0;row<7;row++){const t=(row+0.5)/7,p=spine[Math.round(t*20)],w=42+92*Math.pow(Math.sin(Math.PI*Math.min(1,0.12+t*0.9)),0.8);
+      for(const s2 of[-1,1]){ORG.lobules.push({x:p[0]+s2*w*0.52+(r()-.5)*10,y:p[1]+(r()-.5)*14+s2*side*8,r:Math.max(w*0.62,46),side,sp:p,ph:r()*6})}}
+    const top=spine[0];ORG.lobules.push({x:top[0],y:top[1]-28,r:40,side,sp:top,ph:r()*6});
+    const bot=spine[20];ORG.lobules.push({x:bot[0],y:bot[1]+22,r:52,side,sp:bot,ph:r()*6});
+  }
+  function segD(px,py,a,b){const vx=b[0]-a[0],vy=b[1]-a[1];let t=((px-a[0])*vx+(py-a[1])*vy)/(vx*vx+vy*vy||1);t=Math.max(0,Math.min(1,t));return Math.hypot(px-a[0]-t*vx,py-a[1]-t*vy)}
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d'),im=c.createImageData(W,H),id=new Int8Array(W*H).fill(-1),L=ORG.lobules;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    let q1=9,q2=9,i1=-1;
+    for(let i=0;i<L.length;i++){const l=L[i],dx=x-l.x,dy=y-l.y;if(Math.abs(dx)>l.r*1.3||Math.abs(dy)>l.r*1.3)continue;const a=Math.atan2(dy,dx);const q=Math.hypot(dx,dy)/(l.r*(1+0.07*Math.sin(3*a+l.ph)+0.04*Math.sin(7*a+2*l.ph)));if(q<q1){q2=q1;q1=q;i1=i}else if(q<q2)q2=q}
+    if(q1>=1){let d=1e9;for(const s of ORG.spines)for(let k=0;k<20;k+=2)d=Math.min(d,segD(x,y,s.pts[k],s.pts[k+2]));if(d<14){const o=(y*W+x)*4;im.data[o]=180;im.data[o+1]=120;im.data[o+2]=166;im.data[o+3]=255}continue}const l=L[i1],o=(y*W+x)*4;id[y*W+x]=i1;
+    const sp=ORG.spines[l.side<0?0:1].pts;let ds=1e9;for(let k=0;k<20;k+=2)ds=Math.min(ds,segD(x,y,sp[k],sp[k+2]));
+    const dm=Math.min(ds-15,segD(x,y,l.sp,[l.x,l.y])-11,Math.hypot(x-l.x,y-l.y)-l.r*0.44);
+    const n=((x*73856093^y*19349663)>>>0)%100/100;let R,G,B;
+    if(q1>0.94||(q2-q1<0.07&&dm>9)){R=206;G=170;B=128}
+    else if(dm<0){R=188-18*n;G=126-14*n;B=170-10*n}
+    else if(dm<5){R=132;G=84;B=140}
+    else{R=78-26*n;G=54-18*n;B=138-30*n}
+    im.data[o]=R;im.data[o+1]=G;im.data[o+2]=B;im.data[o+3]=255}
+  c.putImageData(im,0,0);ORG.img=cv;ORG.idmap=id;
+  for(const l of L)if(r()<0.7)ORG.hass.push([l.x+(r()-.5)*l.r*0.4,l.y+(r()-.5)*l.r*0.4,2.5+r()*2.5]);
+  // vessels: arteries follow the septa to the cortico-medullary junction, veins and lymphatics leave the same way
+  for(const s of ORG.spines){const sd=s.side,sp=s.pts;
+    ORG.paths.push(mkPath(sp.map(p=>[p[0]-3,p[1]]).reverse(),'artery'));
+    ORG.paths.push(mkPath([...sp.map(p=>[p[0]+3,p[1]]).reverse(),[sp[0][0]+3,74],[500+sd*60,52]],'vein'));
+    const xl=500+sd*445;ORG.paths.push(mkPath([[xl,40],[xl,700]],'artery'));
+    for(const k of[5,11,17]){ORG.paths.push(mkPath([[xl,sp[k][1]-30],[xl-sd*60,sp[k][1]-18],[sp[k][0]+sd*90,sp[k][1]-6],[sp[k][0]-3,sp[k][1]]],'arteriole'))}
+    ORG.paths.push(mkPath([sp[10],[sp[10][0]+sd*120,sp[10][1]+40],[500+sd*330,sp[10][1]+70]],'lymph'));
+    ORG.paths.push(mkPath([sp[3],[sp[3][0]+sd*70,sp[3][1]-50],[500+sd*300,110]],'lymph'));
+  }
+  for(const l of L){const j=[l.sp[0]+(l.x-l.sp[0])*0.55,l.sp[1]+(l.y-l.sp[1])*0.55];ORG.paths.push(mkPath([l.sp,j],'arteriole'));
+    for(let k=0;k<5;k++){const a=l.ph+TAU*k/5;const e=[l.x+l.r*0.8*Math.cos(a),l.y+l.r*0.8*Math.sin(a)];ORG.paths.push(mkPath([j,[(j[0]+e[0])/2+6*Math.sin(a*3),(j[1]+e[1])/2+6*Math.cos(a*2)],e],'capillary'))}}
+  ORG.parts=mkParticles(ORG.paths);
+})();
+let hoverLobule=-1;
+function olabel(c,txt,ax,ay,bx,by){c.font='12px system-ui,sans-serif';c.textBaseline='middle';const w=c.measureText(txt).width;let tx=bx<ax?bx-w-4:bx+4;tx=Math.max(6,Math.min(W-w-6,tx));c.strokeStyle='rgba(255,255,255,0.55)';c.lineWidth=1;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();c.fillStyle='rgba(10,12,18,0.78)';c.fillRect(tx-3,by-9,w+6,18);c.fillStyle='#f2f3f7';c.fillText(txt,tx,by)}
+function drawOrgan(c){
+  c.lineCap='round';c.lineJoin='round';
+  // context: brachiocephalic vein above, pericardium below
+  c.strokeStyle='rgba(63,120,240,0.55)';c.lineWidth=22;c.beginPath();c.moveTo(250,34);c.quadraticCurveTo(500,70,760,30);c.stroke();
+  c.strokeStyle='rgba(200,120,120,0.35)';c.lineWidth=3;c.beginPath();c.ellipse(500,930,330,250,0,Math.PI*1.12,Math.PI*1.88);c.stroke();
+  c.drawImage(ORG.img,0,0);
+  for(const h of ORG.hass){c.beginPath();c.arc(h[0],h[1],h[2],0,TAU);c.fillStyle='#f6a9bd';c.fill();c.strokeStyle='#a04566';c.lineWidth=0.7;c.stroke()}
+  if(hoverLobule>=0){const l=ORG.lobules[hoverLobule];c.strokeStyle='#fff';c.lineWidth=2;c.setLineDash([6,4]);c.beginPath();c.arc(l.x,l.y,l.r*1.02,0,TAU);c.stroke();c.setLineDash([])}
+  for(const p of ORG.paths){if(p.type==='lymph')c.setLineDash([5,4]);c.strokeStyle=VCOL[p.type];c.lineWidth=p.type==='capillary'?0.9:p.type==='arteriole'?2:p.type==='lymph'?2:3.5;c.globalAlpha=p.type==='capillary'?0.6:0.9;strokePath(c,p);c.setLineDash([])}
+  c.globalAlpha=1;c.fillStyle='#fff';c.beginPath();for(const b of ORG.parts){if(b.p.type==='capillary')continue;const q=pathAt(b.p,b.s);c.moveTo(q[0]+1.3,q[1]);c.arc(q[0],q[1],1.3,0,TAU)}c.fill();
+  for(const sd of[-1,1]){for(const p of[[500+sd*330,ORG.spines[0].pts[10][1]+70],[500+sd*300,110]]){c.beginPath();c.ellipse(p[0],p[1],11,7,0.4,0,TAU);c.fillStyle='#3f9c5c';c.fill();c.strokeStyle='#bff5cf';c.lineWidth=1;c.stroke()}}
+  const L=ORG.lobules,a=L[4],b=L[21],s0=ORG.spines[0].pts,s1=ORG.spines[1].pts;
+  olabel(c,'Right lobe',s0[1][0]-30,s0[1][1]-20,s0[1][0]-90,70);olabel(c,'Left lobe',s1[1][0]+30,s1[1][1]-20,s1[1][0]+90,70);
+  olabel(c,'Left brachiocephalic vein (thymic veins drain here)',500,50,540,14);
+  olabel(c,'Internal thoracic artery',55,150,62,128);
+  olabel(c,'Thymic artery entering along a septum',115,s0[11][1]-48,30,s0[11][1]-78);
+  olabel(c,'Capsule',a.x-a.r*0.97,a.y,a.x-a.r-18,a.y-34);
+  olabel(c,'Cortex',a.x-a.r*0.7,a.y+10,a.x-a.r-18,a.y+44);
+  olabel(c,'Medulla (continuous core)',s1[12][0],s1[12][1],850,s1[12][1]+40);
+  olabel(c,'Lobule',b.x+b.r*0.5,b.y-b.r*0.5,b.x+b.r+30,b.y-b.r);
+  olabel(c,'Septum',(L[18].x+L[20].x)/2+34,(L[18].y+L[20].y)/2,870,(L[18].y+L[20].y)/2+30);
+  olabel(c,'Efferent lymphatic and node',830,s0[10][1]+70,846,s0[10][1]+128);
+  const hh=ORG.hass.filter(h=>h[0]>500).sort((p,q)=>q[1]-p[1])[1];olabel(c,"Hassall's corpuscle",hh[0],hh[1],820,hh[1]+50);
+  olabel(c,'Pericardium / heart',500,700,560,735);
+}
+
+// ---------- microunits: animated close-ups ----------
+function ci(c,x,y,r,f,s,lw){c.beginPath();c.arc(x,y,r,0,TAU);if(f){c.fillStyle=f;c.fill()}if(s){c.strokeStyle=s;c.lineWidth=lw||1;c.stroke()}}
+function tx(c,s,x,y,col,sz){c.font=(sz||10.5)+'px system-ui,sans-serif';c.fillStyle=col||'#e8eaf0';c.fillText(s,x,y)}
+function lead(c,ax,ay,bx,by,s){c.strokeStyle='rgba(255,255,255,0.5)';c.lineWidth=0.8;c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();tx(c,s,bx+3,by+3.5)}
+function tcell(c,x,y,r,col,nuc){ci(c,x,y,r,col,'rgba(0,0,0,0.5)',0.8);ci(c,x-r*0.1,y-r*0.1,r*0.62,nuc||'rgba(0,0,0,0.28)')}
+const fr=x=>x-Math.floor(x);
+const UNITS=[
+{title:'Blood-thymus barrier',where:'Cortical capillary',
+ text:'Cortical capillaries are wrapped in five layers so that stray antigens in the blood cannot reach thymocytes while they are being tested. Anything that leaks into the perivascular space is eaten by a resident macrophage. The medulla has no such barrier.',
+ draw(c,t){const X=97,Y=115;
+  ci(c,X,Y,96,'#2c2150');for(let i=0;i<16;i++){const a=i*0.4+0.1,r=84+8*Math.sin(i*2.1);tcell(c,X+r*Math.cos(a),Y+r*Math.sin(a),7,COL.DP)}
+  ci(c,X,Y,72,'#a892f0','#d5c8ff',1.5);ci(c,X,Y,63,'#f1e6c8','#8b6f3a',1.5);
+  ci(c,X,Y,46,null,'#8b6f3a',1.5);ci(c,X,Y,44,'#ff9aa0');for(let i=0;i<7;i++){const a=i*TAU/7;c.strokeStyle='#7a2030';c.lineWidth=1.5;c.beginPath();c.moveTo(X+37*Math.cos(a),Y+37*Math.sin(a));c.lineTo(X+44*Math.cos(a),Y+44*Math.sin(a));c.stroke()}
+  ci(c,X,Y,37,'#b3202c');for(let i=0;i<6;i++){const a=t*0.8+i*TAU/6,r=14+10*Math.sin(i*1.7+t);c.beginPath();c.ellipse(X+r*Math.cos(a),Y+r*Math.sin(a),6,3.5,a,0,TAU);c.fillStyle='#ff5a5a';c.fill()}
+  const ma=0.6+0.25*Math.sin(t*0.5),mx=X+54.5*Math.cos(ma),my=Y+54.5*Math.sin(ma);blob(c,mx,my,8,12,t,0.2);c.fillStyle='#ff963c';c.fill();
+  for(let i=0;i<5;i++){const p=fr(t*0.12+i/5),a=i*1.3+2.2;let r=p<0.5?10+p*50:p<0.7?35+(p-0.5)*100:55;let px=X+r*Math.cos(a),py=Y+r*Math.sin(a);if(p>=0.7){const f=(p-0.7)/0.3;px+=(mx-px)*f;py+=(my-py)*f}c.fillStyle='#7dff9a';c.fillRect(px-2,py-2,4,4)}
+  c.font='9.5px system-ui';const l2=(ax,ay,by,s)=>{c.strokeStyle='rgba(255,255,255,0.5)';c.lineWidth=0.8;c.beginPath();c.moveTo(ax,ay);c.lineTo(198,by);c.stroke();tx(c,s,201,by+3,'#e8eaf0',9.5)};
+  l2(X+20,Y-20,24,'lumen (blood, antigens)');l2(X+41,Y-8,54,'1 tight-junction endothelium');l2(X+46,Y+2,84,'2 endothelial basal lamina');l2(X+52,Y+18,114,'3 perivascular space');l2(mx,my,144,'   macrophage on patrol');l2(X+62,Y+12,174,'4 epithelial basal lamina');l2(X+62,Y+30,204,'5 epithelial cell sheath')}},
+{title:'Post-capillary venule',where:'Cortico-medullary junction',
+ text:'The door of the thymus. Bone-marrow progenitors leave the blood here, and three weeks later the few graduates return here, following sphingosine-1-phosphate (S1P), which is high in blood and low in tissue.',
+ draw(c,t){c.fillStyle='#33265a';c.fillRect(0,0,340,92);c.fillStyle='#7b4d76';c.fillRect(0,138,340,92);c.fillStyle='#e9dfc4';c.fillRect(0,84,340,62);c.fillStyle='#2d57c4';c.fillRect(0,98,340,34);
+  for(let i=0;i<12;i++){c.fillStyle='#8fb6ff';c.fillRect(i*29+2,93,25,6);c.fillRect(i*29+14,131,25,6)}
+  for(let i=0;i<9;i++){const x=fr(t*0.1+i/9)*360-10;c.beginPath();c.ellipse(x,108+12*fr(i*0.37),6,3.5,0,0,TAU);c.fillStyle='#ff5a5a';c.fill()}
+  const p=fr(t*0.09);let x=60+p*110,y=115;if(p>0.45){const f=Math.min(1,(p-0.45)/0.4);x=110;y=115-f*75}tcell(c,x,y,7.5,COL.ETP);
+  const q=fr(t*0.09+0.5);let x2=230,y2=205-Math.min(1,q/0.5)*90;if(q>0.5){x2=230+(q-0.5)*260;y2=115}tcell(c,x2,y2,7.5,COL.SP4);ci(c,x2,y2,10,null,'#fff',1);
+  tx(c,'cortex',6,14,'#cfc6ff');tx(c,'medulla',6,224,'#ffd9ee');tx(c,'perivascular space',212,93,'#3a3120',9.5);tx(c,'progenitor in',122,40);tx(c,'graduate out (S1P receptor on)',70,180);tx(c,'S1P high',276,119,'#cfe0ff',9.5)}},
+{title:'Thymic nurse cell',where:'Outer cortex',
+ text:'A giant cortical epithelial cell that wraps dozens of double-positive thymocytes inside pockets of its own membrane, feeding them survival signals and showing them self-MHC at point-blank range.',
+ draw(c,t){blob(c,170,115,92,40,1,0.05);c.fillStyle='rgba(176,158,245,0.28)';c.fill();c.strokeStyle='#d5c8ff';c.lineWidth=2.5;c.stroke();ci(c,222,62,17,'rgba(213,200,255,0.75)');tx(c,'epithelial nucleus',246,50);
+  for(let i=0;i<17;i++){const a=i*2.4,r=18+((i*37)%55),x=162+r*Math.cos(a)+3*Math.sin(t*1.3+i),y=120+r*0.85*Math.sin(a)+3*Math.cos(t*1.1+i*2);ci(c,x,y,13,null,'rgba(213,200,255,0.5)',1);tcell(c,x,y,9.5,i%6===0?COL.SP4:COL.DP)}
+  const p=fr(t*0.07);tcell(c,255+p*70,150+p*30,9.5,COL.SP8);tx(c,'released after selection',204,214)}},
+{title:'Cortical epithelial reticulum: positive selection',where:'Cortex',
+ text:'Star-shaped epithelial cells form a three-dimensional sponge. They cut self proteins with enzymes found nowhere else (thymoproteasome, cathepsin L) and present them on MHC. A thymocyte whose receptor cannot grip any of it gets no survival signal.',
+ draw(c,t){const N=[[60,60],[170,40],[285,70],[110,150],[235,160],[40,205],[320,200]];c.strokeStyle='rgba(176,158,245,0.6)';c.lineWidth=5;c.beginPath();[[0,1],[1,2],[0,3],[1,3],[1,4],[2,4],[3,4],[3,5],[4,6]].forEach(e=>{c.moveTo(N[e[0]][0],N[e[0]][1]);c.lineTo(N[e[1]][0],N[e[1]][1])});c.stroke();
+  for(const n of N){blob(c,n[0],n[1],15,12,n[0],0.2);c.fillStyle='#a892f0';c.fill();ci(c,n[0],n[1],6,'#5d48b0')}
+  const ph=Math.floor(t*0.25)%3,f=fr(t*0.25),x=140+18*Math.sin(f*6),y=95;
+  const col=ph===0?(f>0.6?COL.dying:COL.DP):ph===1?(f>0.5?COL.SP4:COL.DP):(f>0.5?COL.dying:COL.DP);
+  if(ph===1&&f>0.3)ci(c,x,y,17+3*Math.sin(t*8),null,'#7dff9a',2);if(ph===2&&f>0.3)ci(c,x,y,17,null,'#ff4060',2);
+  tcell(c,x,y,(ph!==1&&f>0.6)?12-(f-0.6)*15:12,col);c.strokeStyle='#ffe95c';c.lineWidth=2;c.beginPath();c.moveTo(x+5,y-10);c.lineTo(x+11,y-22);c.stroke();
+  tx(c,['Grip too weak: no signal, dies of neglect (most cells)','Moderate grip: survival signal, becomes CD4 or CD8','Grip too strong: killed on the spot'][ph],8,225,['#b8bcc8','#7dff9a','#ff7a8c'][ph],11)}},
+{title:'Subcapsular zone: beta-selection',where:'Under the capsule',
+ text:'The first exam. Each DN3 cell has shuffled gene segments to build a receptor beta chain; about half the time the result is unreadable and the cell dies. Winners divide many times, so one good beta chain is paired with many different alpha chains.',
+ draw(c,t){c.fillStyle='#b48f68';c.fillRect(0,0,340,26);c.fillStyle='#a892f0';for(let i=0;i<8;i++)c.fillRect(i*44+1,26,41,9);c.fillStyle='#3f2f6b';c.fillRect(0,35,340,195);tx(c,'capsule (collagen, fibroblasts)',8,17,'#2b1f10');tx(c,'subcapsular epithelium',8,48,'#d5c8ff',9.5);
+  const f=fr(t*0.12),k=Math.floor(t*0.12)%2;
+  if(k===0){const gen=Math.min(4,Math.floor(f*6)),n=1<<gen;for(let i=0;i<n;i++){const a=i*2.399,r=gen?8+6*Math.sqrt(i)*1.9:0;tcell(c,110+r*Math.cos(a),120+r*Math.sin(a),8,gen?COL.DN4:COL.DN3)}tx(c,'beta chain works: divide x16',36,214,'#7dff9a',11)}
+  else{const r=f<0.4?8:Math.max(1.5,8-(f-0.4)*12);tcell(c,110,120,r,f<0.4?COL.DN3:COL.dying);if(f>0.4){c.strokeStyle='#ff4060';c.lineWidth=1.5;c.beginPath();c.moveTo(102,112);c.lineTo(118,128);c.moveTo(118,112);c.lineTo(102,128);c.stroke()}tx(c,'beta chain is junk: apoptosis',36,214,'#ff7a8c',11)}
+  for(let i=0;i<6;i++){const s=fr(t*0.05+i/6);tcell(c,230+i*18-40*s*0+((i*31)%20),200-s*150,6.5,s>0.75?COL.DN3:COL.DN2)}tx(c,'DN2 cells crawl outward',200,60)}},
+{title:'AIRE+ medullary epithelial cell',where:'Medulla',
+ text:'The strangest cell in the body. Using the AIRE protein it switches on genes that belong to other organs (insulin, thyroid, eye, brain) and displays the fragments, each cell showing a different handful. Dendritic cells pick up the leftovers and show them too.',
+ draw(c,t){blob(c,110,118,58,8,2,0.08);c.fillStyle='rgba(255,170,205,0.55)';c.fill();c.strokeStyle='#ffd0e6';c.lineWidth=2;c.stroke();ci(c,110,118,24,'#b0577f');tx(c,'AIRE',96,122,'#ffe95c',12);
+  const cols=['#ffe95c','#7dff9a','#52d6ff','#ff8b4a','#ff66c4','#ffffff','#b48cff','#9ad1ff'],names=['insulin','thyroglobulin','myelin','retina','casein','H/K ATPase','tyrosinase','collagen II'];
+  for(let i=0;i<8;i++){const a=i*TAU/8+0.3,x=110+60*Math.cos(a),y=118+60*Math.sin(a),k=(i+Math.floor(t*0.3+i*0.37))%8;c.strokeStyle='#ffd0e6';c.lineWidth=2;c.beginPath();c.moveTo(110+52*Math.cos(a),118+52*Math.sin(a));c.lineTo(x,y);c.stroke();c.fillStyle=cols[k];c.fillRect(x-4,y-4,8,8);if(i===0)tx(c,names[k],x+10,y+4,cols[k])}
+  c.strokeStyle='#78ebff';c.lineWidth=2;c.beginPath();star(c,262,170,34,7,t*0.2);c.stroke();ci(c,262,170,10,'#78ebff');tx(c,'dendritic cell',228,222);
+  const f=fr(t*0.2);c.fillStyle=cols[2];c.fillRect(170+f*80-3,140+f*26-3,6,6);
+  const g=fr(t*0.1),x=250-g*60,y=40+g*30;tcell(c,x,y,10,g>0.8?COL.dying:COL.SP8);if(g>0.8)ci(c,x,y,15,null,'#ff4060',2);tx(c,'thymocyte: reacts = dies',196,22)}},
+{title:"Hassall's corpuscle",where:'Medulla',
+ text:'Onion-like whorls of flattened, keratinising medullary epithelial cells at the end of their life, found only in the thymus. In humans they release TSLP, which conditions nearby dendritic cells to turn mildly self-reactive CD4 cells into regulatory T cells.',
+ draw(c,t){c.fillStyle='#7b4d76';c.fillRect(0,0,340,230);for(let k=7;k>=1;k--){blob(c,115,115,k*11,30,k*1.7+Math.sin(t*0.3)*0.2,0.05);c.fillStyle=k%2?'#f3a3b8':'#d9728f';c.fill();c.strokeStyle='#8f3d5a';c.lineWidth=1;c.stroke();if(k>2){const a=k*1.3;c.beginPath();c.ellipse(115+(k*11-5)*Math.cos(a),115+(k*11-5)*Math.sin(a),5,2,a+1.57,0,TAU);c.fillStyle='#6b2a48';c.fill()}}
+  ci(c,115,115,8,'#ffd9e2');c.strokeStyle='#78ebff';c.lineWidth=2;c.beginPath();star(c,258,90,28,7,1);c.stroke();ci(c,258,90,9,'#78ebff');
+  for(let i=0;i<5;i++){const f=fr(t*0.25+i/5);ci(c,190+f*55,105-f*12+4*Math.sin(i*3),2,'#ffe95c')}tx(c,'TSLP',204,84,'#ffe95c');
+  const g=fr(t*0.1);tcell(c,280+10*Math.sin(t),150+g*40,10,g>0.5?COL.Treg:COL.SP4);tx(c,g>0.5?'regulatory T cell':'CD4 cell',228,214,g>0.5?COL.Treg:COL.SP4,11);tx(c,'keratinised core',20,220)}},
+{title:'Macrophage clearing the dead',where:'Cortex and junction',
+ text:'More than nine in ten thymocytes die here, tens of millions a day in a young thymus, yet the tissue stays clean: macrophages swallow each apoptotic cell within hours, quietly, without inflammation. Under the microscope they look stuffed with dark debris.',
+ draw(c,t){c.fillStyle='#33265a';c.fillRect(0,0,340,230);for(let i=0;i<26;i++){const x=(i*53)%340,y=(i*97)%230;if(Math.hypot(x-170,y-115)>80)tcell(c,x,y,8,COL.DP)}
+  const f=fr(t*0.12),a=Math.floor(t*0.12)*2.4,dx=Math.cos(a),dy=Math.sin(a),d=95-f*75;
+  c.beginPath();for(let i=0;i<=48;i++){const b=TAU*i/48,al=Math.cos(b-a),r=48*(1+0.1*Math.sin(b*4+t))+(al>0.8?(al-0.8)*5*Math.min(40,Math.max(0,90-d)):0);const x=170+r*Math.cos(b),y=115+r*Math.sin(b);i?c.lineTo(x,y):c.moveTo(x,y)}c.closePath();c.fillStyle='rgba(255,150,60,0.82)';c.fill();c.strokeStyle='#ffd3a8';c.lineWidth=1.5;c.stroke();
+  ci(c,160,120,13,'#b05a1c');[[188,100,6],[178,138,5],[150,96,4],[196,124,4]].forEach(p=>ci(c,p[0],p[1],p[2],'#4a2c14'));
+  const x=170+d*dx,y=115+d*dy;ci(c,x,y,6,COL.dying);ci(c,x+6,y-4,2.5,COL.dying);ci(c,x-5,y+5,2,COL.dying);tx(c,'apoptotic thymocyte',8,16);tx(c,'digested remains (tingible bodies)',150,222)}}
+];
+function buildUnits(root){for(const u of UNITS){const d=document.createElement('div');d.className='unit';d.innerHTML='<canvas width="680" height="460"></canvas><div class="uh"><b>'+u.title+'</b><span>'+u.where+'</span></div><p>'+u.text+'</p>';root.appendChild(d);u.ctx=d.querySelector('canvas').getContext('2d');u.ctx.scale(2,2)}}
+function drawUnits(t){for(const u of UNITS){const c=u.ctx;c.fillStyle='#161a24';c.fillRect(0,0,340,230);c.save();u.draw(c,t);c.restore()}}
+
+// ---------- periphery: what graduates do next (lymph node, infection, memory, feedback to the thymus) ----------
+const fr2=mulberry32(77),prn=mulberry32(4242);
+const FOREIGN=[0,1].map(()=>Array.from({length:6},()=>(fr2()*MASK)|0)),PNAME=['virus A','bacterium B'],PCOLB=['#ff4d6d','#ffa23e'];
+const TZ={x:470,y:425,r:108},TIS={x0:795,y0:205,x1:975,y1:600};
+const PP={thy:mkPath([[150,175],[190,300],[240,365],[300,395]],'vein'),
+ loop:mkPath([[470,575],[470,660],[330,712],[150,680],[95,520],[170,420],[300,395]],'vein'),
+ toTis:mkPath([[470,575],[470,660],[620,715],[840,700],[885,600]],'artery'),
+ fromTis:mkPath([[885,600],[840,700],[620,715],[330,712],[150,680],[95,520],[170,420],[300,395]],'vein'),
+ aff:mkPath([[795,400],[730,385],[668,400],[560,420]],'lymph'),
+ back:mkPath([[880,205],[760,110],[480,62],[250,78],[185,112]],'lymph')};
+const PCOL={naive4:'#ffd34d',naive8:'#ff8b4a',act:'#ff5ad6',effH:'#4dd2ff',effK:'#ff3b5c',mem:'#c9a0ff'};
+let PV;
+function resetPeriph(){PV={t:0,T:[],dcs:[],bugs:0,kind:-1,peak:0,ab:[0,0],floor:[0,0],supply:0,back:0,backAcc:0,hist:[],histAcc:0,msg:'No infection. Naive cells are patrolling.',inf:[0,0]};
+ for(let i=0;i<10;i++)PV.dcs.push(newPDC());for(let i=0;i<260;i++){const c=newPT();if(prn()<0.6){c.loc='node';c.x=TZ.x+(prn()-.5)*150;c.y=TZ.y+(prn()-.5)*150;c.timer=prn()*20}else{c.path=PP.loop;c.s=prn()}PV.T.push(c)}}
+function newPDC(){return{x:TIS.x0+prn()*(TIS.x1-TIS.x0),y:TIS.y0+prn()*(TIS.y1-TIS.y0),loc:'tis',loaded:-1,timer:0,s:0,path:null}}
+function newPT(){const tcr=(prn()*MASK)|0;const spec=FOREIGN.map(F=>F.some(p=>aff(tcr,p)>=15));return{x:150,y:175,cls:prn()<0.62?'II':'I',st:'naive',spec,loc:'path',path:PP.thy,s:0,timer:0,div:0,k:-1,wasMem:false,fate:null,dead:false}}
+function infect(k){if(PV.kind>=0)return;PV.kind=k;PV.bugs=8;PV.peak=8;PV.inf[k]++;PV.t0=PV.t;PV.msg=(PV.inf[k]>1?'Re-infection with ':'First infection with ')+PNAME[k]+'. Dendritic cells in the tissue are picking up pieces of it.'}
+function stepP(dt){PV.t+=dt;const T=PV.T,born=[];
+  PV.supply+=20*involution()*dt/24;while(PV.supply>=1){PV.supply--;if(T.length<1500)T.push(newPT())}
+  let nK=0,nH=0,nTfh=0;for(const c of T){if(c.k!==PV.kind)continue;if(c.loc==='tis'){if(c.st==='effK')nK++;else if(c.st==='effH')nH++}else if(c.loc==='node'&&c.st==='effH')nTfh++}
+  // pathogen dynamics in the tissue
+  if(PV.kind>=0){const k=PV.kind,b=PV.bugs;PV.bugs=Math.max(0,b+dt*(0.09*b*(1-b/220)-b*nK*0.0007*(1+0.1*Math.min(nH,15))-0.012*PV.ab[k]*b));PV.peak=Math.max(PV.peak,PV.bugs);
+    PV.ab[k]=Math.min(8,PV.ab[k]+dt*0.0005*nTfh);PV.floor[k]=Math.max(PV.floor[k],0.2*PV.ab[k]);
+    if(nK>0&&PV.msg.indexOf('Effector')<0)PV.msg='Effector killers have reached the tissue; helpers are driving B cells to make antibody.';
+    if(PV.bugs<0.5){PV.msg=PNAME[k]+' cleared in '+((PV.t-PV.t0)/24).toFixed(1)+' days. Most effectors now die; a few stay as memory cells.';PV.bugs=0;PV.kind=-1;for(const d of PV.dcs)d.loaded=-1;for(const c of T)if(c.st==='effH'||c.st==='effK'||c.st==='act'){c.fate=prn()<0.1?'mem':'die';c.timer=10+prn()*70}}}
+  for(let k=0;k<2;k++)if(k!==PV.kind)PV.ab[k]-=dt*0.004*(PV.ab[k]-PV.floor[k]);
+  // dendritic cells
+  PV.backAcc+=dt;
+  for(const d of PV.dcs){
+    if(d.loc==='tis'){d.x=Math.max(TIS.x0+6,Math.min(TIS.x1-6,d.x+(prn()-.5)*6*Math.sqrt(dt)));d.y=Math.max(TIS.y0+6,Math.min(TIS.y1-6,d.y+(prn()-.5)*6*Math.sqrt(dt)));
+      if(PV.kind>=0&&PV.bugs>1&&prn()<0.06*dt){d.loaded=PV.kind;d.loc='path';d.path=PP.aff;d.s=0}
+      else if(PV.backAcc>9){PV.backAcc=0;d.loc='path';d.path=PP.back;d.s=0}}
+    else if(d.loc==='path'){d.s+=40*dt/d.path.len;const q=pathAt(d.path,Math.min(1,d.s));d.x=q[0];d.y=q[1];
+      if(d.s>=1){if(d.path===PP.back){PV.back++;Object.assign(d,newPDC())}else{d.loc='node';d.timer=90;d.x=TZ.x+(prn()-.5)*120;d.y=TZ.y+(prn()-.5)*120}}}
+    else{d.timer-=dt;if(d.timer<=0)Object.assign(d,newPDC())}}
+  // T cells
+  for(const c of T){
+    if((c.st==='naive'&&prn()<dt/400)){c.dead=true;continue}
+    if(c.fate){c.timer-=dt;if(c.timer<=0){if(c.fate==='die'){c.dead=true;continue}c.st='mem';c.wasMem=true;c.fate=null;if(c.loc==='tis'){c.loc='path';c.path=PP.fromTis;c.s=0}else c.timer=5}}
+    if(c.loc==='path'){c.s+=110*dt/c.path.len;const q=pathAt(c.path,Math.min(1,c.s));c.x=q[0];c.y=q[1];
+      if(c.s>=1){if(c.path===PP.toTis){if(c.st==='mem'){c.path=PP.fromTis;c.s=0}else c.loc='tis'}else if(c.path===PP.back){c.dead=true;PV.back++}else{c.loc='node';c.timer=16+prn()*20}}}
+    else if(c.loc==='tis'){c.x=Math.max(TIS.x0+5,Math.min(TIS.x1-5,c.x+(prn()-.5)*14*Math.sqrt(dt)));c.y=Math.max(TIS.y0+5,Math.min(TIS.y1-5,c.y+(prn()-.5)*14*Math.sqrt(dt)-(c.y>TIS.y0+60?1.5*dt:0)))}
+    else{ // in the T-cell zone of the lymph node
+      let nx=c.x+(prn()-.5)*12*Math.sqrt(dt),ny=c.y+(prn()-.5)*12*Math.sqrt(dt);const tzx=c.st==='effH'?TZ.x:TZ.x,tzy=c.st==='effH'?TZ.y-95:TZ.y,rr=c.st==='effH'?45:TZ.r,d=Math.hypot(nx-tzx,ny-tzy);
+      if(d>rr){nx+=(tzx-nx)/d*40*dt;ny+=(tzy-ny)/d*40*dt}c.x=nx;c.y=ny;
+      if(c.st==='naive'||c.st==='mem'){
+        for(const dc of PV.dcs)if(dc.loc==='node'&&dc.loaded>=0&&c.spec[dc.loaded]&&(dc.x-c.x)**2+(dc.y-c.y)**2<1600){c.wasMem=c.st==='mem';c.st='act';c.k=dc.loaded;c.div=4;c.timer=0;c.fate=null;if(PV.msg.indexOf('picking')>=0)PV.msg='A matching '+(c.wasMem?'memory':'naive')+' T cell met its antigen on a dendritic cell and is cloning itself.';break}
+        if(c.st!=='act'){c.timer-=dt;if(c.timer<=0){c.loc='path';c.s=0;c.path=(c.st==='mem'&&prn()<0.01)?PP.back:PP.loop;if(c.path===PP.back){c.s=0.3}}}}
+      else if(c.st==='act'&&!c.fate){c.timer+=dt;if(c.timer>=(c.wasMem?5:8)){c.timer=0;if(c.div>0){c.div--;if(T.length+born.length<1500)born.push(Object.assign({},c,{x:c.x+(prn()-.5)*10,y:c.y+(prn()-.5)*10,spec:c.spec}))}
+        else{c.st=c.cls==='II'?'effH':'effK';if(c.st==='effK'||prn()<0.6){c.loc='path';c.path=PP.toTis;c.s=0}}}}}
+  }
+  for(const b of born)T.push(b);let w=0;for(const c of T)if(!c.dead)T[w++]=c;T.length=w;
+  PV.histAcc+=dt;if(PV.histAcc>=4){PV.histAcc=0;const o=pcount();PV.hist.push({t:PV.t,bugs:PV.bugs,eff:o.effH+o.effK+o.act,mem:o.mem,ab:PV.ab[0]+PV.ab[1]});if(PV.hist.length>240)PV.hist.shift()}
+}
+function pcount(){const o={naive4:0,naive8:0,act:0,effH:0,effK:0,mem:0};for(const c of PV.T){if(c.st==='naive')o[c.cls==='II'?'naive4':'naive8']++;else o[c.st]++}return o}
+function plabel(c,n,txt,x,y){c.font='11.5px system-ui,sans-serif';c.textBaseline='middle';const lines=txt.split('\n');let w=0;for(const l of lines)w=Math.max(w,c.measureText(l).width);c.fillStyle='rgba(10,12,18,0.8)';c.fillRect(x-4,y-10,w+30,lines.length*15+6);c.beginPath();c.arc(x+8,y+1,8,0,TAU);c.fillStyle='#e6e8ee';c.fill();c.fillStyle='#0c0e14';c.font='bold 11px system-ui';c.fillText(n,x+5,y+1.5);c.font='11.5px system-ui,sans-serif';c.fillStyle='#e6e8ee';lines.forEach((l,i)=>c.fillText(l,x+22,y+1+i*15))}
+function arrowOn(c,p,s){const a=pathAt(p,s),b=pathAt(p,Math.min(1,s+0.02)),an=Math.atan2(b[1]-a[1],b[0]-a[0]);c.beginPath();c.moveTo(a[0]+7*Math.cos(an),a[1]+7*Math.sin(an));c.lineTo(a[0]+6*Math.cos(an+2.5),a[1]+6*Math.sin(an+2.5));c.lineTo(a[0]+6*Math.cos(an-2.5),a[1]+6*Math.sin(an-2.5));c.closePath();c.fill()}
+function drawPeriph(c,time){c.lineCap='round';c.lineJoin='round';
+  // vessels
+  const vs=[[PP.thy,'#5b8cff',5],[PP.loop,'#5b8cff',5],[PP.fromTis,'#5b8cff',5],[PP.toTis,'#ff5d5d',5],[PP.aff,'#6fdc8c',4],[PP.back,'#d9dbe6',2.5]];
+  for(const v of vs){c.strokeStyle=v[1];c.lineWidth=v[2];c.globalAlpha=0.55;if(v[0]===PP.back||v[0]===PP.aff)c.setLineDash([7,5]);strokePath(c,v[0]);c.setLineDash([]);c.globalAlpha=1;c.fillStyle=v[1];arrowOn(c,v[0],0.5);arrowOn(c,v[0],0.85)}
+  // thymus
+  for(const sx of[-1,1]){blob(c,120+sx*34,120,46,20,sx+2,0.12);c.fillStyle='#4a3690';c.fill();c.strokeStyle='#b48f68';c.lineWidth=3;c.stroke();blob(c,120+sx*30,124,22,14,sx,0.15);c.fillStyle='#c48cb4';c.fill()}
+  // lymph node
+  c.beginPath();c.ellipse(470,410,205,172,0,0,TAU);c.fillStyle='#232a44';c.fill();c.strokeStyle='#b48f68';c.lineWidth=5;c.stroke();
+  c.beginPath();c.arc(TZ.x,TZ.y,TZ.r+8,0,TAU);c.fillStyle='#34305e';c.fill();
+  const glow=Math.min(1,(PV.ab[0]+PV.ab[1])/6);for(let i=0;i<4;i++){const x=350+i*80,y=292-18*Math.sin(i/3*Math.PI);c.beginPath();c.arc(x,y,31,0,TAU);c.fillStyle='rgba(255,102,196,'+(0.25+0.5*glow)+')';c.fill();c.strokeStyle='#ff9ad8';c.lineWidth=1;c.stroke();for(let j=0;j<9;j++){const a=j*2.4+i,r=6+((j*13)%20);c.beginPath();c.arc(x+r*Math.cos(a),y+r*Math.sin(a),2.6,0,TAU);c.fillStyle='#ff66c4';c.fill()}}
+  c.beginPath();c.arc(300,395,9,0,TAU);c.fillStyle='#8fb6ff';c.fill();c.strokeStyle='#fff';c.lineWidth=1.5;c.stroke();
+  // tissue
+  c.fillStyle='#2b2230';c.fillRect(TIS.x0,TIS.y0,TIS.x1-TIS.x0,TIS.y1-TIS.y0);const infl=Math.min(1,PV.bugs/150);
+  for(let j=0;j<11;j++)for(let i=0;i<5;i++){const x=TIS.x0+4+i*36,y=TIS.y0+4+j*36,h=((i*7+j*13)%10)/10;c.fillStyle=h<infl?'rgba(255,90,90,0.45)':'rgba(240,190,170,0.22)';c.fillRect(x,y,32,32);c.beginPath();c.arc(x+16,y+16,5,0,TAU);c.fillStyle='rgba(0,0,0,0.25)';c.fill()}
+  c.strokeStyle='#b48f68';c.lineWidth=2;c.strokeRect(TIS.x0,TIS.y0,TIS.x1-TIS.x0,TIS.y1-TIS.y0);
+  if(PV.kind>=0){c.fillStyle=PCOLB[PV.kind];const n=Math.round(PV.bugs);for(let i=0;i<n;i++){const x=TIS.x0+8+((i*97.3)%164),y=TIS.y0+8+((i*61.7+Math.sin(time+i)*3)%380);c.beginPath();if(PV.kind===0){for(let k=0;k<6;k++){const a=k*TAU/6+i;c.moveTo(x,y);c.lineTo(x+5*Math.cos(a),y+5*Math.sin(a))}c.strokeStyle=PCOLB[0];c.lineWidth=1;c.stroke();c.beginPath();c.arc(x,y,2.6,0,TAU)}else c.ellipse(x,y,5,2.4,i,0,TAU);c.fill()}}
+  // antibodies drifting to the tissue
+  const abn=Math.round((PV.ab[0]+PV.ab[1])*3);c.strokeStyle='#ff9ad8';c.lineWidth=1.3;c.beginPath();for(let i=0;i<abn;i++){const s=fr(time*0.05+i/abn),q=pathAt(PP.toTis,s),o=(i%5-2)*3;c.moveTo(q[0]+o,q[1]+4);c.lineTo(q[0]+o,q[1]);c.lineTo(q[0]+o-3,q[1]-3);c.moveTo(q[0]+o,q[1]);c.lineTo(q[0]+o+3,q[1]-3)}c.stroke();
+  // dendritic cells
+  for(const d of PV.dcs){const col=d.loaded>=0?PCOLB[d.loaded]:'#78ebff';c.strokeStyle='#78ebff';c.lineWidth=1.5;c.beginPath();star(c,d.x,d.y,13,6,d.x*0.1);c.stroke();c.beginPath();c.arc(d.x,d.y,4.5,0,TAU);c.fillStyle=col;c.fill()}
+  // T cells
+  const B={};for(const t of PV.T){const k=t.st==='naive'?(t.cls==='II'?'naive4':'naive8'):t.st;(B[k]||(B[k]=[])).push(t)}
+  for(const k in B){const r=k==='act'?5:k.startsWith('eff')?3.8:3;c.fillStyle=PCOL[k];c.beginPath();for(const t of B[k]){c.moveTo(t.x+r,t.y);c.arc(t.x,t.y,r,0,TAU)}c.fill();
+    if(k==='mem'||k==='act'){c.strokeStyle='#fff';c.lineWidth=1;c.beginPath();for(const t of B[k]){c.moveTo(t.x+r+2,t.y);c.arc(t.x,t.y,r+2,0,TAU)}c.stroke()}}
+  // labels
+  plabel(c,'1','Thymus: graduates leave as naive T cells\n(never yet met their antigen)',20,196+26);
+  plabel(c,'2','Patrol: naive and memory cells loop\nblood, lymph node, lymph, blood',16,560);
+  plabel(c,'3','Alarm: dendritic cells carry pieces of the\npathogen from the tissue to the node',560,340);
+  plabel(c,'4','Activation: the rare naive cell whose receptor\nfits is switched on and clones itself',330,470+60);
+  plabel(c,'5','Effectors: helpers (CD4) coach B cells and\nkillers (CD8) travel to the infected tissue',520,738-30);
+  plabel(c,'6','B-cell follicles: with T-cell help they make antibody',300,232);
+  plabel(c,'7','Feedback: dendritic cells and a few memory cells return to the thymus.\nNew thymocytes that react to what they carry are deleted or become regulatory.',300,22);
+  c.font='12px system-ui';c.fillStyle='#e6e8ee';c.fillText('Tissue (skin, gut, lung ...)',TIS.x0,TIS.y0-12);c.fillText('Lymph node',250,250);c.fillText('T-cell zone',440,TZ.y-70);
+}
+resetPeriph();
+
+// ---------- functional tissue units: virtual light-sheet stack of a block of thymus ----------
+// Acquisition geometry copies the HuBMAP human thymus light-sheet dataset HBM675.SDNC.963 (field, depth, z-step).
+const LS={fov:3511.61,depth:2567,dz:2.48,slices:1035,opt:4.9,N:300,
+  tecPerMm3:1.5e6/130.3, // Hirakawa 2018: ~1.5e6 TEC in a 130.3 ul thymus (mouse, 4 weeks)
+  tiC:102,tiM:20,        // thymocytes per TEC: whole-organ ~61, cortex ~5x medulla, cTEC:mTEC ~1 (Hirakawa 2018)
+  lobule:1000};          // FTU pitch in um; human lobules are 0.5-2 mm across
+const FT={z:1283,sel:-1,outline:true,dirty:true,stats:null,play:false,seeds:[],img:null,id:new Int16Array(LS.N*LS.N),cls:new Uint8Array(LS.N*LS.N)};
+(function(){const r=mulberry32(909),s=LS.lobule;for(let k=-1;k<=3;k++)for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+  const top=j<2;FT.seeds.push([(i+.5+(j%2)*.5)*s*0.88+(r()-.5)*350,top?330+j*560+(r()-.5)*260:LS.fov-330-(3-j)*560+(r()-.5)*260,(k+.5)*s*0.86+(r()-.5)*350])}})();
+function h3(i,j,k){let n=(i*374761393+j*668265263+k*1274126177)|0;n=(n^(n>>>13))*1274126177|0;return((n^(n>>>16))>>>0)/4294967296}
+function vnoise(x,y,z){const i=Math.floor(x),j=Math.floor(y),k=Math.floor(z);let u=x-i,v=y-j,w=z-k;u=u*u*(3-2*u);v=v*v*(3-2*v);w=w*w*(3-2*w);
+  const a=(p,q,t)=>p+(q-p)*t;return a(a(a(h3(i,j,k),h3(i+1,j,k),u),a(h3(i,j+1,k),h3(i+1,j+1,k),u),v),a(a(h3(i,j,k+1),h3(i+1,j,k+1),u),a(h3(i,j+1,k+1),h3(i+1,j+1,k+1),u),v),w)}
+// classify a point (um): 0 outside, 1 fat/perivascular space, 2 cortex, 3 medulla, 4 high-density TEC cluster, 5 septum, 6 subcapsular
+let F_id=0;
+function ftuClass(x,y,z,inv){const capT=260+170*vnoise(x/900,z/900,3.3),capB=LS.fov-260-170*vnoise(x/900,z/900,9.1);
+  if(y<capT||y>capB)return 0;const depth=Math.min(y-capT,capB-y);
+  let d1=1e18,d2=1e18,id=0;const S=FT.seeds;for(let n=0;n<S.length;n++){const s=S[n],dx=x-s[0],dy=(y-s[1])*0.8,dz=z-s[2],d=dx*dx+dy*dy+dz*dz;if(d<d1){d2=d1;d1=d;id=n}else if(d<d2)d2=d}
+  F_id=id;d1=Math.sqrt(d1);d2=Math.sqrt(d2);const ds=(d2-d1)/2+Math.max(0,depth-850)*0.9,old=1-inv;
+  if(ds<9&&depth<850)return 5;const dd=Math.min(depth,ds),n1=vnoise(x/260,y/260,z/260)-.5,n2=vnoise(x/120+40,y/120,z/120);
+  if(dd<old*240*(0.6+n2))return 1;
+  if(dd>330+old*330+n1*(110+old*520))return 3;
+  if(old>0.35&&dd>250+old*250+n1*(110+old*520)&&n2>1.05-old*0.45)return 4;
+  return dd<35+old*240*(0.6+n2)?6:2}
+function ftuSlice(){const N=LS.N,px=LS.fov/N,inv=involution();if(!FT.img){FT.cv=document.createElement('canvas');FT.cv.width=FT.cv.height=N;FT.cx=FT.cv.getContext('2d');FT.img=FT.cx.createImageData(N,N)}
+  const D=FT.img.data,vox=px*px*LS.opt*1e-9,pc=LS.tecPerMm3*0.5/0.78*vox,pm=LS.tecPerMm3*0.5/0.22*vox,zi=Math.round(FT.z/LS.dz);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const q=j*N+i,c=ftuClass((i+.5)*px,(j+.5)*px,FT.z,inv);FT.cls[q]=c;FT.id[q]=c?F_id:-1}
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){const q=j*N+i,c=FT.cls[q],o=q*4,h=h3(i,j,zi),g=0.75+0.5*h3(i+7,j+3,zi);let R=4,G=5,B=8;
+    if(c===1){R=14;G=13;B=10}else if(c===5){R=30;G=16;B=22}
+    else if(c===2||c===6){R=62*g;G=10;B=34*g;if(h<pc*(c===6?3:1)){R=120;G=255;B=140}}
+    else if(c===3){R=190*g;G=30;B=170*g;if(h<pm){R=150;G=255;B=160}}
+    else if(c===4){R=40;G=150*g;B=190*g;if(h<0.45){R=120;G=255;B=255}}
+    if(c>1&&c!==5){const id=FT.id[q];if(FT.outline&&c!==3&&((i<N-1&&FT.id[q+1]!==id&&FT.cls[q+1]>1)||(j<N-1&&FT.id[q+N]!==id&&FT.cls[q+N]>1))){R=255;G=220;B=90}
+      if(id===FT.sel){R=Math.min(255,R+50);G=Math.min(255,G+45);B=Math.min(255,B+10)}}
+    D[o]=R;D[o+1]=G;D[o+2]=B;D[o+3]=255}
+  FT.cx.putImageData(FT.img,0,0);FT.dirty=false}
+// volumes per FTU integrated over the whole stack on a coarse grid
+function ftuVolumes(){const n=54,nz=40,inv=involution(),dv=(LS.fov/n)**2*(LS.depth/nz)*1e-9,per={},tot={c:0,m:0,f:0,h:0};
+  for(let k=0;k<nz;k++)for(let j=0;j<n;j++)for(let i=0;i<n;i++){const c=ftuClass((i+.5)*LS.fov/n,(j+.5)*LS.fov/n,(k+.5)*LS.depth/nz,inv);if(c<1||c===5)continue;
+    const p=per[F_id]||(per[F_id]={c:0,m:0,f:0,h:0,edge:false});const key=c===1?'f':c===3?'m':c===4?'h':'c';p[key]+=dv;tot[key]+=dv;if(i===0||i===n-1||k===0||k===nz-1)p.edge=true}
+  FT.stats={per,tot,nWhole:Object.values(per).filter(p=>!p.edge&&p.c>0.05).length}}
+function ftuNumbers(v){const tc=v.c*LS.tecPerMm3*0.5/0.78,tm=v.m*LS.tecPerMm3*0.5/0.22;return{tc,tm,thy:tc*LS.tiC+tm*LS.tiM}}
+function drawFTU(c){if(FT.dirty)ftuSlice();const x0=140,y0=20,s=720;c.imageSmoothingEnabled=false;c.drawImage(FT.cv,x0,y0,s,s);c.strokeStyle='#39405a';c.lineWidth=1;c.strokeRect(x0,y0,s,s);
+  const bar=500/LS.fov*s;c.fillStyle='#fff';c.fillRect(x0+s-bar-16,y0+s-22,bar,4);c.font='12px system-ui';c.fillText('500 µm',x0+s-bar-16,y0+s-28);
+  c.fillStyle='#aab';c.fillText('z = '+FT.z.toFixed(0)+' µm   (optical section '+(Math.round(FT.z/LS.dz)+1)+' of '+LS.slices+')',x0+8,y0+18);
+  c.fillStyle='#8a90a0';c.fillText('Simulated light-sheet section, not a real image',x0+8,y0+s-10);
+  // z-position indicator
+  c.strokeStyle='#39405a';c.strokeRect(60,y0+60,26,420);c.fillStyle='#ffd34d';c.fillRect(56,y0+60+420*FT.z/LS.depth-1.5,34,3);c.fillStyle='#8a90a0';c.fillText('z',68,y0+50);c.fillText('2.57 mm',46,y0+498)}
+function ftuPick(wx,wy){const i=Math.floor((wx-140)/720*LS.N),j=Math.floor((wy-20)/720*LS.N);if(i<0||j<0||i>=LS.N||j>=LS.N)return;const id=FT.id[j*LS.N+i];FT.sel=id<0?-1:id;FT.dirty=true}
+
+// ---------- app shell ----------
+const $=id=>document.getElementById(id);
+const cv=$('cv'),ctx=cv.getContext('2d');
+let tab='lobule',view={s:1,x:0,y:0},fitS=1,cw=0,ch=0,dpr=1,clock=0;
+function resize(){const r=cv.parentElement.getBoundingClientRect();dpr=window.devicePixelRatio||1;cw=r.width;ch=r.height;cv.width=cw*dpr;cv.height=ch*dpr;fit()}
+function fit(){fitS=Math.min(cw/W,ch/H);view.s=fitS;view.x=(cw-W*fitS)/2;view.y=(ch-H*fitS)/2}
+function toWorld(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left-view.x)/view.s,(e.clientY-r.top-view.y)/view.s]}
+function zoomAt(px,py,f){const ns=Math.max(fitS*0.8,Math.min(fitS*14,view.s*f));view.x=px-(px-view.x)*ns/view.s;view.y=py-(py-view.y)*ns/view.s;view.s=ns}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.15:1/1.15)},{passive:false});
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,moved:false};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>4)drag.moved=true;if(drag.moved){view.x=drag.vx+dx;view.y=drag.vy+dy}}
+  if(tab==='organ'){const[wx,wy]=toWorld(e);const i=wx>=0&&wy>=0&&wx<W&&wy<H?ORG.idmap[(wy|0)*W+(wx|0)]:-1;hoverLobule=i;cv.style.cursor=i>=0?'pointer':'grab'}});
+cv.addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d||d.moved)return;const[wx,wy]=toWorld(e);
+  if(tab==='organ'){if(hoverLobule>=0)setTab('lobule');return}if(tab==='lobule')pick(wx,wy);if(tab==='ftu'){ftuPick(wx,wy);updateF()}});
+cv.addEventListener('dblclick',fit);
+$('zin').onclick=()=>zoomAt(cw/2,ch/2,1.4);$('zout').onclick=()=>zoomAt(cw/2,ch/2,1/1.4);$('zfit').onclick=fit;
+
+const STROMA_INFO={cTEC:['Cortical epithelial cell','Part of the cortical sponge. Presents self peptides on MHC for positive selection.'],mTEC:['Medullary epithelial cell','Displays a random handful of tissue-restricted self antigens for negative selection.'],DC:['Dendritic cell','Professional antigen presenter. Shows common self peptides plus antigens borrowed from nearby medullary epithelial cells.'],mac:['Macrophage','Eats apoptotic thymocytes.'],hass:["Hassall's corpuscle",'Whorl of terminally differentiated medullary epithelial cells.'],nurse:['Thymic nurse cell','Large cortical epithelial cell enclosing many thymocytes.']};
+const ZONE_INFO={outside:['Outside the lobule','Connective tissue and, with age, fat.'],capsule:['Capsule','Collagen shell. Sends septa inward that carry vessels and divide the gland into lobules.'],septum:['Septum (trabecula)','Connective tissue corridor carrying an artery in, and a vein and efferent lymphatic out.'],scz:['Subcapsular zone','Where DN3 cells sit beta-selection and the survivors proliferate.'],cortex:['Cortex','Dense with double-positive thymocytes being positively selected on the epithelial meshwork.'],cmj:['Cortico-medullary junction','Rich in vessels. Progenitors enter and mature T cells leave here.'],medulla:['Medulla','Where single-positive cells are tested against the body\'s own antigens for four to five days.']};
+function pick(x,y){let best=null,bd=9*9;for(const c of S.cells){const d=(c.x-x)**2+(c.y-y)**2;if(d<bd){bd=d;best=c}}
+  if(best){selected=best;return}
+  const near=(arr,r)=>arr.find(o=>Math.hypot(o.x-x,o.y-y)<r);let o;
+  if(o=near(HASSALL,20))selected={info:STROMA_INFO.hass,x:o.x,y:o.y};
+  else if(o=near(MACS,9))selected={info:STROMA_INFO.mac,x:o.x,y:o.y};
+  else if(o=near(DC,10))selected={info:STROMA_INFO.DC,extra:o.tras.length+' borrowed tissue antigens on display',x:o.x,y:o.y};
+  else if(o=near(MTEC,9))selected={info:STROMA_INFO.mTEC,extra:(o.aire?(o.lic>0?'AIRE+, licensed by a recent CD4 cell visit':'AIRE+ but not licensed: no CD4 single-positive cell has visited lately, so its tissue antigens are switched off'):'AIRE-')+'. Showing: '+o.tras.slice(0,5).map(traName).join(', ')+(o.tras.length>5?' and '+(o.tras.length-5)+' more':''),x:o.x,y:o.y};
+  else if(o=near(NURSE,21))selected={info:STROMA_INFO.nurse,x:o.x,y:o.y};
+  else if(o=near(CTEC,8))selected={info:STROMA_INFO.cTEC,x:o.x,y:o.y};
+  else{polar(x,y);selected={info:ZONE_INFO[zone(P_rho,P_th)]}}}
+function bits(v){let s='';for(let i=NB-1;i>=0;i--)s+=(v>>i)&1?'1':'0';return s}
+function inspectorHTML(){const c=selected;if(!c)return'<span class="dim">Click any cell, vessel zone or structure in the lobule to inspect it.</span>';
+  if(c.info)return'<b>'+c.info[0]+'</b><br>'+c.info[1]+(c.extra?'<br><span class="dim">'+c.extra+'</span>':'');
+  let h='<b>Thymocyte #'+c.id+': '+STAGE_INFO[c.st][0]+'</b><br>';
+  if(c.dead&&!c.apop)return h+'<span class="ok">Graduated and left the thymus.</span>';
+  if(c.apop)h+='<span class="bad">Dying: '+CAUSES[c.cause]+'.</span><br>';else h+=STAGE_INFO[c.st][1]+'<br>';
+  h+='<span class="dim">Age in thymus: '+((S.t-c.born)/24).toFixed(1)+' days</span>';
+  if(c.hits){const best=c.maxT>c.aU?traName(c.maxTi):'common self peptide #'+c.aUi;
+    h+='<br>Receptor: <code>'+bits(c.tcr)+'</code><br>MHC class '+c.cls+' restricted. Grip on common self peptides: <b>'+c.aU+'</b>/20; on tissue antigens: <b>'+c.maxT+'</b>/20 (strongest match: '+best+').';
+    if(Math.max(c.aU,c.maxT)>=P.thNeg&&c.st!=='Treg'&&!c.apop)h+='<br><span class="bad">Self-reactive: must be caught in the medulla.</span>'}
+  return h}
+
+function setTab(t){tab=t;selected=null;for(const b of document.querySelectorAll('.tab'))b.classList.toggle('on',b.dataset.t===t);
+  $('stage').style.display=t==='units'?'none':'flex';$('units').style.display=t==='units'?'block':'none';
+  $('sideL').style.display=t==='lobule'?'block':'none';$('sideO').style.display=t==='organ'?'block':'none';$('sideP').style.display=t==='periph'?'block':'none';$('sideF').style.display=t==='ftu'?'block':'none';if(t==='ftu'){$('fage').value=P.age;ftuRefresh()}if(t!=='units')fit();$('tools').style.display=t==='lobule'?'flex':'none';
+  if(t!=='units'){resize()}}
+for(const b of document.querySelectorAll('.tab'))b.onclick=()=>setTab(b.dataset.t);
+
+// distribution of receptor grip on common self peptides, from 6000 random receptors
+const AFFD=new Array(21).fill(0);(function(){const r=mulberry32(3);for(let n=0;n<6000;n++){const t=(r()*MASK)|0;let m=0;for(const p of UBIQ)m=Math.max(m,aff(t,p));AFFD[m]++}})();
+function drawAffHist(){const c=$('affh').getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,300,100);const mx=Math.max(...AFFD);let pass=0;
+  for(let k=11;k<=20;k++){const h=AFFD[k]/mx*70,x=(k-11)*29+6;const sel=k>=P.thPos&&k<P.thNeg;if(sel)pass+=AFFD[k];c.fillStyle=k<P.thPos?'#6b7080':sel?'#5fe08a':'#ff5066';c.fillRect(x,82-h,24,h);c.fillStyle='#aab';c.font='9.5px system-ui';c.fillText(k,x+7,94)}
+  $('affT').textContent=(pass/60).toFixed(1)+'% of new receptors fall in the survival window (green). Grey: too weak, dies of neglect. Red: too strong, deleted.'}
+function bind(id,key,fmt,after){const el=$(id),out=$(id+'V');const f=()=>{P[key]=+el.value;out.textContent=fmt(P[key]);if(after)after()};el.oninput=f;f()}
+bind('speed','speed',v=>v+'x');bind('seed','seed',v=>v+' / day');bind('age','age',v=>v<2?'infant':v+' years',()=>buildStatic());
+bind('stress','stress',v=>v==0?'none':Math.round(v*100)+'%');bind('thPos','thPos',v=>v+' / 20',drawAffHist);bind('thNeg','thNeg',v=>v+' / 20',drawAffHist);
+$('aire').onchange=e=>{P.aire=e.target.checked;buildStatic()};
+$('pause').onclick=()=>{P.paused=!P.paused;$('pause').textContent=P.paused?'Resume':'Pause'};
+$('restart').onclick=()=>{resetSim();selected=null};
+$('warm').onclick=()=>{for(let i=0;i<30*24*4;i++)step(0.25)};
+for(const k of Object.keys(LAYERS)){const el=$('L_'+k);el.checked=LAYERS[k];el.onchange=()=>{LAYERS[k]=el.checked;buildStatic()}}
+$('colorMode').onchange=e=>{colorMode=e.target.value;legend()};
+function legend(){const items=colorMode==='stage'?STAGES.map(s=>[COL[s],STAGE_INFO[s][0]]).concat([[COL.dying,'Apoptotic (dying)']]):colorMode==='mhc'?[['#52d6ff','MHC class II restricted (CD4 fate)'],['#ff9f43','MHC class I restricted (CD8 fate)'],['#5c6170','No receptor yet']]:[[AFFCOL[1],'Grip on self 11 or less'],[AFFCOL[4],'14'],[AFFCOL[6],'16'],[AFFCOL[7],'17'],[AFFCOL[9],'19 or more'],['#5c6170','No receptor yet']];
+  $('legend').innerHTML=items.map(i=>'<span><i style="background:'+i[0]+'"></i>'+i[1]+'</span>').join('')+'<span><i style="background:#fff;box-shadow:0 0 0 2px #ffd34d inset"></i>White ring: mature naive T cell, ready to leave</span><span><i style="background:#b6ff9a"></i>Dendritic cell arrived from the body</span><span><i style="background:#a892f0"></i>Cortical epithelium</span><span><i style="background:#ffaacd"></i>Medullary epithelium (yellow dot: AIRE+ and licensed)</span><span><i style="background:#78ebff"></i>Dendritic cell</span><span><i style="background:#ff963c"></i>Macrophage</span><span><i style="background:#ff66c4"></i>B cell</span><span><i style="background:#ff4b4b"></i>Artery / capillary</span><span><i style="background:#4f8dff"></i>Venule / vein</span><span><i style="background:#6fdc8c"></i>Lymphatic</span><span><i style="background:#fae8aa"></i>Fat (involution)</span>'}
+function drawChart(){const c=$('chart').getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,300,110);const h=S.hist;if(h.length<2)return;
+  const ser=[['#4a9cff',o=>o.ETP+o.DN2+o.DN3+o.DN4],[COL.DP,o=>o.DP],[COL.SP4,o=>o.SP4+o.SP8+o.Treg],[COL.dying,o=>o.dying]];let mx=10;for(const o of h)for(const s of ser)mx=Math.max(mx,s[1](o));
+  c.strokeStyle='#2a3040';c.lineWidth=1;c.beginPath();c.moveTo(28,4);c.lineTo(28,96);c.lineTo(298,96);c.stroke();c.fillStyle='#8a90a0';c.font='9px system-ui';c.fillText(mx,2,10);c.fillText('0',18,98);
+  c.fillText('day '+(h[0].t/24).toFixed(0),30,108);c.fillText('day '+(h[h.length-1].t/24).toFixed(0),262,108);
+  for(const s of ser){c.strokeStyle=s[0];c.lineWidth=1.5;c.beginPath();h.forEach((o,i)=>{const x=28+270*i/239,y=96-92*s[1](o)/mx;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke()}}
+function row(l,v,cls){return'<div class="r '+(cls||'')+'"><span>'+l+'</span><b>'+v+'</b></div>'}
+function updateSide(){const cs=census(),st=S.stats,tot=S.cells.length||1;
+  $('day').textContent='Day '+(S.t/24).toFixed(1);
+  $('census').innerHTML=STAGES.map(s=>'<div class="bar"><span>'+s+'</span><div><i style="width:'+(100*cs[s]/tot).toFixed(1)+'%;background:'+COL[s]+'"></i></div><b>'+cs[s]+'</b></div>').join('')+'<div class="bar"><span>naive</span><div><i style="width:'+(100*cs.naive/tot).toFixed(1)+'%;background:#fff"></i></div><b>'+cs.naive+'</b></div><div class="bar"><span>dying</span><div><i style="width:'+(100*cs.dying/tot).toFixed(1)+'%;background:'+COL.dying+'"></i></div><b>'+cs.dying+'</b></div>';
+  const grads=st.emCD4+st.emCD8+st.emTreg,dead=st.beta+st.neglect+st.negCortex+st.negMed+st.stress,done=grads+dead;
+  $('funnel').innerHTML=row('Progenitors enrolled',st.entered)+row('Exam 1 failed: no working beta chain',st.beta,'bad')+row('Receptors built (double positives)',st.dpMade)+row('Exam 2 failed: died of neglect',st.neglect,'bad')+row('Killed for gripping self too hard, cortex',st.negCortex,'bad')+row('Exam 3 failed: killed in medulla',st.negMed,'bad')+(st.stress?row('Killed by stress hormone',st.stress,'bad'):'')+row('of those, caught by dendritic cells from the body',S.migKills)+row('Graduates: naive CD4 (future helpers)',st.emCD4,'ok')+row('Graduates: naive CD8 (future killers)',st.emCD8,'ok')+row('Graduates: regulatory',st.emTreg,'ok')+row('of which self-reactive escapees',st.emAuto,st.emAuto?'bad':'')+row('Survival so far',done?(100*grads/done).toFixed(1)+'%':'n/a');
+  $('insp').innerHTML=inspectorHTML();
+  $('log').innerHTML=S.log.slice(0,6).map(l=>'<div class="'+l.cls+'">Day '+(l.t/24).toFixed(1)+': '+l.msg+'</div>').join('')||'<span class="dim">Nothing notable yet.</span>';
+  drawChart()}
+
+let last=performance.now(),acc=0,sideAcc=1,pacc=0;
+const fmtN=v=>v>=1e6?(v/1e6).toFixed(2)+' million':v>=1e3?(v/1e3).toFixed(1)+' thousand':v.toFixed(0);
+function ftuRows(v){const n=ftuNumbers(v),e=v.c+v.m+v.h;return row('Epithelial tissue volume',e.toFixed(3)+' mm³')+row('Cortex : medulla (by volume)',v.m>0?(v.c/v.m).toFixed(1)+' : 1':'no medulla')+row('Fat',(100*v.f/(e+v.f||1)).toFixed(0)+'%')+row('Cortical epithelial cells',fmtN(n.tc))+row('Medullary epithelial cells',fmtN(n.tm))+row('Thymocytes housed',fmtN(n.thy))}
+function updateF(){const s=FT.stats;if(!s)return;const p=s.per[FT.sel];$('fsel').innerHTML=p?ftuRows(p)+(p.edge?'<p class="dim">This FTU is cut by the edge of the stack, so its totals are partial.</p>':''):'<p class="dim">Click a lobule in the image.</p>';
+  $('fall').innerHTML=row('Complete FTUs in the stack',s.nWhole)+row('FTUs touched by the stack',Object.keys(s.per).length)+ftuRows(s.tot)}
+let fT=0;function ftuRefresh(){FT.dirty=true;$('fzV').textContent=FT.z.toFixed(0)+' µm';$('fageV').textContent=P.age<2?'infant':P.age+' years';clearTimeout(fT);fT=setTimeout(()=>{ftuVolumes();updateF()},120)}
+$('fz').oninput=e=>{FT.z=+e.target.value;FT.dirty=true;$('fzV').textContent=FT.z.toFixed(0)+' µm'};
+$('fage').oninput=e=>{P.age=+e.target.value;$('age').value=P.age;$('age').oninput();ftuRefresh()};
+$('fout').onchange=e=>{FT.outline=e.target.checked;FT.dirty=true};$('fplay').onclick=()=>{FT.play=!FT.play;$('fplay').textContent=FT.play?'Stop scan':'Scan through z'};$('fopen').onclick=()=>setTab('lobule');
+$('ftab').innerHTML=[['Field 3.51 × 3.51 mm, 2.57 mm deep, 1,035 sections 2.48 µm apart','HuBMAP HBM675.SDNC.963, human thymus, 1-year-old, Zeiss Z.1 light sheet','data'],['Lobule is the FTU; pitch 1 mm','Human Reference Atlas FTU list; histology range 0.5-2 mm','data'],['1.5 million epithelial cells per 130 µl thymus; equal cortical and medullary counts','Hirakawa 2018 Sci Rep (light sheet + histology, mouse)','data'],['About 61 thymocytes per epithelial cell overall, cortex about 5 times medulla','Hirakawa 2018','data'],['Epithelial nuclei sparse in cortex, dense under the capsule and in medulla','Kousa 2024 Nat Immunol (light sheet, mouse)','qualitative'],['Medulla one connected body when young, isolated islets plus high-density epithelial clusters when old','Kousa 2024','qualitative'],['Exact lobule shapes, cortex thickness, fat fraction by age','generated','not data']].map(r=>'<tr><td style="padding:3px 4px;border-bottom:1px solid #1a1f2d">'+r[0]+'</td><td style="padding:3px 4px;border-bottom:1px solid #1a1f2d;color:#8a90a0">'+r[1]+'</td><td style="padding:3px 4px;border-bottom:1px solid #1a1f2d" class="'+(r[2]==='data'?'ok':r[2]==='not data'?'bad':'')+'">'+r[2]+'</td></tr>').join('');
+$('infA').onclick=()=>infect(0);$('infB').onclick=()=>infect(1);$('pReset').onclick=resetPeriph;
+$('plegend').innerHTML=[[PCOL.naive4,'Naive CD4 cell: mature, never activated (future helper)'],[PCOL.naive8,'Naive CD8 cell: mature, never activated (future killer)'],[PCOL.act,'Activated, dividing clone (white ring)'],[PCOL.effH,'Effector helper T cell (CD4)'],[PCOL.effK,'Effector killer T cell (CD8)'],[PCOL.mem,'Memory T cell (white ring)'],['#78ebff','Dendritic cell (centre coloured when carrying pathogen)'],['#ff66c4','B cell / antibody']].map(i=>'<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:'+i[0]+'"></i>'+i[1]+'</span>').join('');
+function updateP(){const o=pcount();$('day').textContent='Day '+(PV.t/24).toFixed(1);$('pmsg').textContent=PV.msg;
+  $('pstats').innerHTML=row('Naive CD4',o.naive4)+row('Naive CD8',o.naive8)+row('Activated, dividing',o.act)+row('Effector helpers',o.effH)+row('Effector killers',o.effK)+row('Memory',o.mem)+row('Pathogen load',PV.kind>=0?Math.round(PV.bugs)+' ('+PNAME[PV.kind]+')':'none')+row('Antibody vs A / B',PV.ab[0].toFixed(1)+' / '+PV.ab[1].toFixed(1))+row('Couriers returned to thymus',PV.back);
+  const c=$('pchart').getContext('2d');c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,300,110);const h=PV.hist;if(h.length<2)return;
+  c.strokeStyle='#2a3040';c.beginPath();c.moveTo(4,96);c.lineTo(298,96);c.stroke();c.fillStyle='#8a90a0';c.font='9px system-ui';c.fillText('day '+(h[0].t/24).toFixed(0),4,108);c.fillText('day '+(h[h.length-1].t/24).toFixed(0),262,108);
+  for(const s of[['#ff4d6d','bugs'],['#4dd2ff','eff'],['#c9a0ff','mem'],['#ff9ad8','ab']]){let mx=1;for(const q of h)mx=Math.max(mx,q[s[1]]);c.strokeStyle=s[0];c.lineWidth=1.5;c.beginPath();h.forEach((q,i)=>{const x=4+294*i/239,y=96-90*q[s[1]]/mx;i?c.lineTo(x,y):c.moveTo(x,y)});c.stroke()}}
+function frame(now){const rdt=Math.min(0.05,(now-last)/1000);last=now;clock+=rdt;
+  if(tab==='units'){drawUnits(clock)}
+  else{
+    if(tab==='lobule'&&!P.paused){acc+=rdt*12*P.speed;let n=0;while(acc>=0.25&&n++<24){step(0.25);acc-=0.25}if(n>=24)acc=0;moveParticles(BLOOD,rdt*Math.min(2,P.speed))}
+    if(tab==='organ')moveParticles(ORG.parts,rdt);
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0c0e14';ctx.fillRect(0,0,cw,ch);ctx.translate(view.x,view.y);ctx.scale(view.s,view.s);
+    if(tab==='periph'&&!P.paused){pacc+=rdt*12*P.speed;let n=0;while(pacc>=0.25&&n++<24){stepP(0.25);pacc-=0.25}if(n>=24)pacc=0}
+    if(tab==='lobule')drawLobule(ctx,view.s,clock);else if(tab==='periph')drawPeriph(ctx,clock);else if(tab==='ftu'){if(FT.play){FT.z=(FT.z+rdt*400)%LS.depth;FT.dirty=true;$('fz').value=FT.z;$('fzV').textContent=FT.z.toFixed(0)+' µm'}drawFTU(ctx)}else drawOrgan(ctx);
+    if(sideAcc>0.3&&tab==='periph'){sideAcc=0;updateP()}
+    sideAcc+=rdt;if(sideAcc>0.3&&tab==='lobule'){sideAcc=0;updateSide()}}
+  requestAnimationFrame(frame)}
+window.addEventListener('resize',()=>{if(tab!=='units')resize()});
+buildUnits($('ugrid'));buildStatic();legend();drawAffHist();
+for(let i=0;i<24*24*4;i++)step(0.25); // start with a populated, three-week-old steady state
+setTab('organ');requestAnimationFrame(frame);
+
+</script></body></html>

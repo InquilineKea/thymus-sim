@@ -1,0 +1,90 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thymus tissue simulator</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0c0e14;color:#e6e8ee;font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+body{display:flex;flex-direction:column}header{display:flex;align-items:center;gap:14px;padding:8px 14px;border-bottom:1px solid #232838;flex-wrap:wrap}
+h1{font-size:15px;margin:0;font-weight:600}.tab{background:none;border:1px solid #2c3346;color:#aab0c0;padding:5px 12px;border-radius:6px;cursor:pointer;font:inherit}
+.tab.on{background:#2a3350;color:#fff;border-color:#4a5a90}#day{margin-left:auto;color:#9aa0b4;font-variant-numeric:tabular-nums}
+main{flex:1;display:flex;min-height:0}#stage{flex:1;display:flex;min-width:0}#wrap{flex:1;position:relative;min-width:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+#tools{position:absolute;left:10px;top:10px;gap:10px;flex-wrap:wrap;background:rgba(14,17,26,.85);border:1px solid #232838;border-radius:8px;padding:6px 10px;align-items:center;max-width:calc(100% - 20px)}
+#zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:4px}button.b{background:#1b2030;border:1px solid #2c3346;color:#e6e8ee;border-radius:6px;padding:5px 10px;cursor:pointer;font:inherit}button.b:hover{background:#26304a}
+aside{width:340px;border-left:1px solid #232838;overflow-y:auto;padding:12px 14px;flex:none}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#8a90a8;margin:16px 0 6px}h2:first-child{margin-top:0}
+label.s{display:grid;grid-template-columns:1fr auto;gap:0 8px;margin:6px 0}label.s input{grid-column:1/3;width:100%}label.s b{color:#b9c2e0;font-weight:500}
+select{background:#1b2030;color:#e6e8ee;border:1px solid #2c3346;border-radius:5px;padding:2px 4px;font:inherit}
+.bar{display:grid;grid-template-columns:44px 1fr 44px;gap:6px;align-items:center;font-size:12px}.bar div{background:#1a1f2d;height:8px;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%}.bar b{text-align:right;font-weight:500;font-variant-numeric:tabular-nums}
+.r{display:flex;justify-content:space-between;gap:8px;padding:2px 0;border-bottom:1px solid #1a1f2d}.r b{font-variant-numeric:tabular-nums}.bad,.r.bad b{color:#ff7a8c}.ok,.r.ok b{color:#6fe39a}.treg{color:#63ff7c}.dim{color:#8a90a8}
+#insp,#log{background:#131724;border:1px solid #232838;border-radius:8px;padding:8px 10px;min-height:44px;font-size:12.5px}#log div{margin:2px 0}code{font-size:11px;color:#b9c2e0;word-break:break-all}
+#legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:12px}#legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+canvas.sm{width:300px;display:block}p{margin:6px 0;color:#c3c8d6}
+#units{flex:1;display:none;overflow-y:auto;padding:16px}#ugrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;max-width:1500px;margin:0 auto}
+.unit{background:#131724;border:1px solid #232838;border-radius:10px;overflow:hidden}.unit canvas{width:100%;display:block;aspect-ratio:340/230}.unit .uh{display:flex;justify-content:space-between;gap:8px;padding:8px 12px 0}.unit .uh span{color:#8a90a8;font-size:12px}.unit p{padding:0 12px 10px;margin:4px 0 0;font-size:12.5px}
+@media(max-width:820px){main{flex-direction:column}#stage{flex-direction:column}#wrap{min-height:56vh}aside{width:auto;border-left:0;border-top:1px solid #232838}}
+</style></head><body>
+<header><h1>Thymus tissue simulator</h1>
+<button class="tab" data-t="organ">Whole organ</button><button class="tab" data-t="lobule">Lobule: live simulation</button><button class="tab" data-t="periph">After graduation: training cycle</button><button class="tab" data-t="ftu">FTUs: light-sheet view</button><button class="tab" data-t="units">Microunits</button><span id="day"></span></header>
+<main><div id="stage"><div id="wrap"><canvas id="cv"></canvas>
+<div id="tools">
+<label><input type="checkbox" id="L_cells"> Thymocytes</label><label><input type="checkbox" id="L_stroma"> Stroma</label><label><input type="checkbox" id="L_vessels"> Vessels</label><label><input type="checkbox" id="L_chemo"> Chemokine gradients</label><label><input type="checkbox" id="L_labels"> Labels</label>
+<label>Colour by <select id="colorMode"><option value="stage">stage</option><option value="self">grip on self</option><option value="mhc">MHC restriction</option></select></label></div>
+<div id="zoom"><button class="b" id="zout">-</button><button class="b" id="zfit">Fit</button><button class="b" id="zin">+</button></div></div>
+<aside id="sideL">
+<h2>Controls</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b" id="pause">Pause</button><button class="b" id="warm">Skip 30 days</button><button class="b" id="restart">Empty the thymus</button></div>
+<label class="s"><span>Speed</span><b id="speedV"></b><input type="range" id="speed" min="0.25" max="8" step="0.25" value="1"></label>
+<label class="s"><span>Progenitors arriving from bone marrow</span><b id="seedV"></b><input type="range" id="seed" min="0" max="120" step="5" value="50"></label>
+<label class="s"><span>Age (involution: fewer progenitors, more fat)</span><b id="ageV"></b><input type="range" id="age" min="1" max="80" step="1" value="1"></label>
+<label class="s"><span>Stress hormone (glucocorticoid)</span><b id="stressV"></b><input type="range" id="stress" min="0" max="1" step="0.05" value="0"></label>
+<label class="s"><span>Positive selection threshold</span><b id="thPosV"></b><input type="range" id="thPos" min="13" max="18" step="1" value="16"></label>
+<label class="s"><span>Negative selection threshold</span><b id="thNegV"></b><input type="range" id="thNeg" min="14" max="20" step="1" value="17"></label>
+<label><input type="checkbox" id="aire" checked> AIRE working (uncheck to model AIRE deficiency)</label>
+<h2>Receptor grip on self</h2><canvas class="sm" id="affh" width="600" height="200" style="height:100px"></canvas><p id="affT" class="dim"></p>
+<h2>Inspector</h2><div id="insp"></div>
+<h2>Who is in the lobule now</h2><div id="census"></div>
+<h2>The three exams (cumulative)</h2><div id="funnel"></div>
+<h2>Population over time</h2><canvas class="sm" id="chart" width="600" height="220" style="height:110px"></canvas>
+<p class="dim">Blue: double negative. Violet: double positive. Yellow: single positive. Grey: dying.</p>
+<h2>Events</h2><div id="log"></div>
+<h2>Legend</h2><div id="legend"></div>
+<h2>Model notes</h2><p class="dim">Agent-based, two-dimensional, not to scale. Each receptor is a random 20-bit string; grip on a self peptide is the number of matching bits. 24 common peptides are shown everywhere; 120 tissue-restricted ones are shown only in the medulla, each epithelial cell carrying about ten. Medullary AIRE+ cells show tissue antigens only while licensed by a CD4 single-positive visit within the last week; dendritic cells arriving from the body carry 20 further antigens. Stage durations follow mouse data, compressed so that 1x speed is 12 hours per second.</p>
+</aside>
+<aside id="sideF" style="display:none">
+<h2>Functional tissue unit (FTU)</h2>
+<p>The FTU of the thymus is the <b>lobule</b>: a cap of cortex over a core of medulla, bounded by capsule and septa, the smallest block that does the organ's whole job (progenitor in, selected naive T cell out). Each yellow outline is one FTU. Click one to measure it.</p>
+<label style="display:block">Depth in the stack (z): <span id="fzV"></span><input style="width:100%" type="range" id="fz" min="0" max="2567" step="2.48" value="1283"></label>
+<label style="display:block">Age: <span id="fageV"></span><input style="width:100%" type="range" id="fage" min="1" max="80" step="1" value="1"></label>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><button class="b" id="fplay">Scan through z</button><button class="b" id="fopen">Open this FTU in the live simulation</button></div>
+<label><input type="checkbox" id="fout" checked> FTU outlines</label>
+<p class="dim">Channels: dim red, cortex (packed thymocytes). Magenta, medulla. Green points, epithelial cell nuclei. Cyan, high-density epithelial clusters (old thymus only). Black gaps inside the tissue, fat.</p>
+<h2>Selected FTU</h2><div id="fsel"></div>
+<h2>Whole stack</h2><div id="fall"></div>
+<h2>What is grounded in data</h2>
+<table style="width:100%;font-size:12px;border-collapse:collapse" id="ftab"></table>
+<p class="dim">I could not download raw light-sheet voxels (the HuBMAP file server refused connections and the journal videos are behind a bot check), so the tissue shape here is generated, then scaled and populated with the published numbers above. It is not a rendering of a real image.</p>
+</aside>
+<aside id="sideP" style="display:none">
+<h2>Start an infection</h2>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="b" id="infA">Infect with virus A</button><button class="b" id="infB">Infect with bacterium B</button><button class="b" id="pReset">Reset</button></div>
+<p id="pmsg" class="ok"></p>
+<p class="dim">Infect once, wait for clearance, then infect again with the same pathogen: memory cells respond faster. Speed and age are set on the lobule tab; an older thymus supplies fewer naive cells.</p>
+<h2>T cells in the body now</h2><div id="pstats"></div>
+<h2>Infection over time</h2><canvas class="sm" id="pchart" width="600" height="220" style="height:110px"></canvas>
+<p class="dim">Red: pathogen load. Cyan: activated and effector T cells. Violet: memory cells. Pink: antibody.</p>
+<h2>Who is who</h2><div id="plegend" style="display:flex;flex-direction:column;gap:3px;font-size:12.5px"></div>
+<h2>What trains what</h2>
+<p>Mature T cells do not present antigen to thymocytes; T cells read antigens, they do not show them. The teaching is done by epithelial and dendritic cells. Three real loops connect mature cells back to the school:</p>
+<p><b>Licensing.</b> Newly selected CD4 cells in the medulla signal the medullary epithelial cells (RANKL, CD40L), which is what makes them mature and switch on AIRE. In the lobule view an AIRE+ cell only shows tissue antigens after a CD4 cell has visited.</p>
+<p><b>Couriers.</b> Dendritic cells that picked up antigens out in the body migrate back into the thymus (green stars in the lobule). Thymocytes that react to what they carry are deleted or become regulatory, so this loop teaches tolerance, not attack.</p>
+<p><b>Lymph node.</b> Learning to fight a foreign antigen happens here, outside the thymus: a dendritic cell presents it to naive T cells, and the matching one becomes helpers, killers and memory.</p>
+<p class="dim">Simplified model. Matching receptors are made thousands of times more common than in reality so the response is visible.</p>
+</aside>
+<aside id="sideO" style="display:none">
+<h2>The organ</h2><p>The thymus sits behind the breastbone, on top of the heart. It is the school where T cells are made and, mostly, killed: only cells that can recognise the body's own MHC but do not attack the body are allowed to leave.</p>
+<p>Two lobes are wrapped in a capsule. Septa dip inward from the capsule and divide each lobe into lobules, but never cut all the way through, so the pale medulla is one continuous branching core with a dark cortex cap over each lobule.</p>
+<h2>Blood and lymph</h2><p>Arteries (mostly branches of the internal thoracic arteries) run in along the septa to the cortico-medullary junction. From there capillary loops climb into the cortex and return to venules at the junction. Veins leave along the septa and drain to the left brachiocephalic vein.</p>
+<p>The thymus has only efferent lymphatics: nothing is delivered to it by lymph, which helps keep foreign antigens out of the classroom.</p>
+<h2>Explore</h2><p><b>Click any lobule</b> to open the live cell-level simulation. Scroll to zoom, drag to pan, double-click to reset.</p>
+<p class="dim">Schematic section, procedurally generated; lobule count and vessel routes are illustrative.</p>
+</aside></div>
+<div id="units"><div id="ugrid"></div></div></main>
+<!--SCRIPTS--></body></html>
