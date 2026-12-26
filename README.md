@@ -2,6 +2,12 @@
 
 Interactive, educational simulator of the thymus gland in a single HTML file (Canvas 2D, no dependencies). Open `thymus-simulator.html` in a browser.
 
+**Preliminary, AI-assisted work; not peer reviewed.** The simulator and this
+README were written by the Devin coding agent on 2026-12-25; apart from this disclosure, every commit that
+carries content is the agent's. The human contribution was the specification.
+See "Data grounding" below for what is taken from measurement and what is
+generated.
+
 Views:
 
 - **Whole organ**: both lobes, capsule, septa, lobules, cortex, medulla, arteries, veins, lymphatics.
