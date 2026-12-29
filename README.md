@@ -1,5 +1,7 @@
 # thymus-sim
 
+[**Open the thymus simulator**](https://inquilinekea.github.io/thymus-sim/)
+
 Interactive, educational simulator of the thymus gland in a single HTML file (Canvas 2D, no dependencies). Open `thymus-simulator.html` in a browser.
 
 **Preliminary, AI-assisted work; not peer reviewed.** The simulator and this
