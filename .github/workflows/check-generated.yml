@@ -1,0 +1,11 @@
+name: Check standalone thymus simulator
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  generated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Regenerate from source and verify no tracked changes
+        run: python3 build.py && git diff --exit-code -- thymus-simulator.html
